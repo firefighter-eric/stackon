@@ -106,6 +106,24 @@ export function validate(c: Settings) {
   return "";
 }
 
+export function updateRoster(
+  config: Settings,
+  players: Player[],
+  added: Record<number, number>,
+) {
+  const dealer = config.players[config.button].id;
+  const button = Math.max(
+    0,
+    players.findIndex((p) => p.id === dealer),
+  );
+  // Removing a draft seat frees its ID for the next person who joins.
+  const pending: Record<number, number> = {};
+  for (const p of players) {
+    if (p.id in added) pending[p.id] = added[p.id];
+  }
+  return { draft: { ...config, players, button }, added: pending };
+}
+
 export function nextButton(old: Settings, bb: number, config: Settings) {
   const live = config.players.filter((p) => p.balance > 0 && !p.paused);
   if (live.length < 2) return 0;
