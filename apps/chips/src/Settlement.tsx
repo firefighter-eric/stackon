@@ -198,11 +198,19 @@ export function Summary({
     </section>
   );
 }
-export function History({ s, close }: { s: Session; close: () => void }) {
+export function History({
+  s,
+  v,
+  close,
+}: {
+  s: Session;
+  v: View | null;
+  close: () => void;
+}) {
   const lines = [...s.history, ...s.events];
   return (
     <Frame title="牌局记录" onClose={close}>
-      {!s.closed && <Ledger s={s} />}
+      {!s.closed && <Ledger s={s} v={v} />}
       <ol className="history">
         {lines.reverse().map((line, i) => (
           <li key={i}>{line}</li>

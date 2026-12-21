@@ -211,7 +211,7 @@ export function App({ initial }: { initial: Session }) {
           )
         );
       case "history":
-        return <History s={s} close={close} />;
+        return <History s={s} v={v} close={close} />;
       case "settle":
         return v?.pots && <Settlement s={s} v={v} close={close} act={act} />;
       case "undo":
