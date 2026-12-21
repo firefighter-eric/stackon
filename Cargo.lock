@@ -76,6 +76,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stackon-apple"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "stackon-holdem",
+]
+
+[[package]]
 name = "stackon-cards"
 version = "0.1.0"
 dependencies = [

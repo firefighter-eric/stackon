@@ -1,0 +1,48 @@
+# Stackon 原生客户端
+
+同一个 SwiftUI 工程支持 iPadOS 17、iOS 17 和 macOS 14 及以上。工程面向 arm64，包括 Apple 芯片 Mac 上的 iOS 模拟器。应用直接链接 Rust 静态库，牌桌、筹码、牌背和标志随应用打包。安装后不用运行 Web 服务。
+
+## 在牌桌上用
+
+1. 平放 iPad，选择 2–6 人。用自己的纸牌时保持默认的「实体牌」。点玩家牌匾可以改名、换座、指定庄家和翻转朝向。
+2. 开局自动扣盲。当前座位亮起，可点按或朝桌心推绿色按钮过牌、跟注。点筹码堆或「加注」编辑本轮目标。全下需要再确认。
+3. 实体牌按提示发牌，摊牌时逐池选择赢家。多人选中表示平分。电子牌按住牌背才可看自己的牌，松手、滑出或切换应用都会盖回。先用手挡住显示区域，同一块屏幕无法验证玩家身份。
+4. 确认派彩后，直接点「下一手」轮庄。补码、换位、暂停或调整盲注请打开左上角菜单。余下不足两人有筹码时，应用会先提示补码。
+5. 「结束本桌」保留总结和历史，直到确认再开一桌。进行中的手牌若作废，退回本手投入。
+
+## 构建
+
+需要带 Swift 6 的 Xcode、稳定版 Rust 和 Cargo。下方命令从仓库根目录运行。首次构建需要下载 Rust 编译目标和锁定的 crate 依赖。
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+open apps/apple/Stackon.xcodeproj
+```
+
+在 Xcode 选择 `Stackon` 方案，选择 Mac、iPad 模拟器或自己的设备。真机需要在 Signing & Capabilities 选择自己的开发团队，按需换成可用的 Bundle Identifier。团队标识、配对信息与签名文件留在本机。升级已装应用时保留原团队和 Bundle Identifier。
+
+使用 Xcode 27 和 iPadOS 27 或更高版本，可在 Device Hub 选择「＋ → Pair Nearby Device」，然后在 iPad 的「设置 → 隐私与安全性 → 开发者模式」选择同一局域网里的 Mac 并按提示配对。旧版首次连接请用数据线，在设备上确认信任。参见 [Apple 的设备配对说明](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/)。
+
+开发签名只供注册的设备使用。证书或描述文件过期时可能需要重新签名安装。无需将应用提交 App Store。更多信息见 [Apple 开发描述文件](https://developer.apple.com/help/glossary/development-provisioning-profile/)。
+
+## 本地检查
+
+```sh
+sh tests/apple.sh
+
+xcodebuild -project apps/apple/Stackon.xcodeproj -scheme Stackon \
+  -configuration Release -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO build
+
+xcodebuild -project apps/apple/Stackon.xcodeproj -scheme Stackon \
+  -configuration Debug -destination 'generic/platform=iOS Simulator' build
+
+xcodebuild -project apps/apple/Stackon.xcodeproj -scheme Stackon \
+  -configuration Release -destination 'platform=macOS,arch=arm64' build
+```
+
+第一条脚本在临时目录创建测试牌桌，用 Swift 直接链接正式 Rust 库，涵盖手牌、收池、盲位、隐私和存储错误。无签名构建只验证编译与打包。Xcode 的 `Build Rust kernel` 步骤按平台选目标三元组，在 DerivedData 内独立编译。原生开发无需 Node.js。
+
+## 本机存档
+
+应用在自己的 Application Support 目录下原子写入 `Stackon/table-v1.json`。iOS 使用完整文件保护。电子牌模式需要保存当前手的洗牌顺序才能恢复，历史文字不含未公开的底牌。正在查看的状态不会保存。牌局只在该客户端恢复，卸载前请先结清牌桌。

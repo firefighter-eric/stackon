@@ -5,6 +5,8 @@ import { init, view, play, peek, shuffle } from "../apps/chips/src/engine.ts";
 import {
   start,
   initial,
+  player,
+  updateRoster,
   move,
   rewind,
   afterHand,
@@ -115,6 +117,38 @@ test("private cards, forced board tie, no re-deal, no forged winners", () => {
   assert.throws(() => view(play(s, pay([1]))));
   assert.deepEqual(view(play(s, pay([0, 1]))).awards, [200, 200]);
   for (let i = 0; i < 50; i++) assert.equal(new Set(shuffle()).size, 52);
+});
+test("seat swaps keep the dealer on the chosen player when the hand starts", () => {
+  const s = initial();
+  const [dealer, b, c, d] = s.config.players;
+  for (const order of [
+    [b, dealer, c, d],
+    [d, b, c, dealer],
+    [dealer, c, b, d],
+  ]) {
+    const { draft } = updateRoster(s.config, order, {});
+    const { hand } = start(s, draft);
+    assert.equal(draft.players[hand.button].id, dealer.id);
+    assert.equal(view(hand).sb, (hand.button + 1) % order.length);
+  }
+});
+test("removing a temporary seat cancels its pending rebuy before ID reuse", () => {
+  const { config } = initial();
+  const id = config.players.length;
+  const { draft } = updateRoster(
+    config,
+    [...config.players, player(id, 1000)],
+    {},
+  );
+  const removed = updateRoster(draft, config.players, { 1: 200, [id]: 500 });
+  assert.deepEqual(removed.added, { 1: 200 });
+  const replacement = updateRoster(
+    removed.draft,
+    [...removed.draft.players, player(id, 1000)],
+    removed.added,
+  );
+  assert.equal(replacement.added[id], undefined);
+  assert.equal(replacement.added[1], 200);
 });
 test("session rewind preserves stack, locks exposed cards, moves button and skips paused player", () => {
   const b = initial();

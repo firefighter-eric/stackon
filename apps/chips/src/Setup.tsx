@@ -10,7 +10,14 @@ import {
   VolumeX,
 } from "lucide-react";
 import { Frame, NumberField } from "./common.tsx";
-import { fmt, player, validate, type Settings, type Player } from "./game.ts";
+import {
+  fmt,
+  player,
+  updateRoster,
+  validate,
+  type Settings,
+  type Player,
+} from "./game.ts";
 
 export function resize(config: Settings, n: number) {
   const players = config.players.slice(0, n);
@@ -109,26 +116,30 @@ export function Editor({
     change({
       players: players.map((s, i) => (i === idx ? { ...s, ...values } : s)),
     });
+  function roster(order: Player[]) {
+    const next = updateRoster(draft, order, added);
+    set(next.draft);
+    top(next.added);
+  }
   function swap(direction: number) {
     const dest = (idx + direction + players.length) % players.length;
     const order = [...players];
     [order[dest], order[idx]] = [order[idx], order[dest]];
-    change({ players: order });
+    roster(order);
     select(dest);
   }
   function join() {
     const all = [...players, ...exited];
     const id = Math.max(...all.map((s) => s.id)) + 1;
     const newPlayer = player(id, draft.start, id);
-    change({ players: [...players, newPlayer] });
+    roster([...players, newPlayer]);
     select(players.length);
   }
   function leave() {
     if (between && config.players.some((s) => s.id === p.id))
       setExited([...exited, p]);
     const order = players.filter((s) => s !== p);
-    const button = order.findIndex((s) => s === players[draft.button]);
-    change({ players: order, button: button < 0 ? 0 : button });
+    roster(order);
     select(Math.min(idx, order.length - 1));
   }
   const result = {
