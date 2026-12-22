@@ -1,11 +1,6 @@
 import Foundation
 import Observation
 
-#if os(iOS)
-  import UIKit
-  import AudioToolbox
-#endif
-
 struct Player: Codable, Identifiable, Equatable {
   let id: Int
   var name: String
@@ -177,6 +172,7 @@ private struct Session: Codable {
   var error: String?
   private(set) var loadFailed = false
   private let file: URL
+  private let audio: (any TableSoundOutput)?
   var config: Settings { state.config }
   var hand: Hand? { state.hand }
   var number: Int { state.number }
@@ -186,7 +182,8 @@ private struct Session: Codable {
   var left: [Player] { state.left }
   var closed: Bool { state.closed }
 
-  init(file: URL? = nil) {
+  init(file: URL? = nil, audio: (any TableSoundOutput)? = nil) {
+    self.audio = audio
     self.file = file ?? URL.applicationSupportDirectory.appending(path: "Stackon/table-v1.json")
     guard FileManager.default.fileExists(atPath: self.file.path) else { return }
     do {
@@ -232,7 +229,7 @@ private struct Session: Codable {
 
   /// Save the action log, not a second independent betting state. The
   /// candidate must replay and persist before it becomes visible.
-  private func save(_ next: Session, feedback: Bool = false) {
+  private func save(_ next: Session, sounds: [TableSound] = []) {
     guard !loadFailed else { return }
     do {
       let v = try next.hand?.replay()
@@ -244,12 +241,12 @@ private struct Session: Codable {
       #else
         try data.write(to: file, options: .atomic)
       #endif
+      let muted = state.config.sound && !next.config.sound
       state = next
       game = v
       close()
-      #if os(iOS)
-        if feedback && next.config.sound { AudioServicesPlaySystemSound(1104) }
-      #endif
+      if muted { audio?.stop() }
+      if next.config.sound && !sounds.isEmpty { audio?.play(sounds) }
     } catch { self.error = error.localizedDescription }
   }
 
@@ -263,10 +260,17 @@ private struct Session: Codable {
     next.config = draft
     save(next)
   }
+  func stopSound() { audio?.stop() }
+  func previewSound(_ enabled: Bool) {
+    if enabled { audio?.play([.call]) } else { stopSound() }
+  }
+  func selectChip(enabled: Bool? = nil) {
+    if enabled ?? config.sound { audio?.play([.chip]) }
+  }
   func sound() {
     var next = state
     next.config.sound.toggle()
-    save(next, feedback: true)
+    save(next, sounds: [.call])
   }
   func start(_ draft: Settings) {
     guard hand == nil, !closed else { return }
@@ -359,7 +363,7 @@ private struct Session: Codable {
       next.log.append(
         "\(c.players[g.sb].name) 小盲 \(fmt(g.players[g.sb].paid)) · \(c.players[g.bb].name) 大盲 \(fmt(g.players[g.bb].paid))"
       )
-      save(next, feedback: true)
+      save(next, sounds: [.begin])
     } catch { self.error = error.localizedDescription }
   }
 
@@ -399,7 +403,7 @@ private struct Session: Codable {
         message = lines.joined(separator: " · ")
       }
       next.log.append(message)
-      save(next, feedback: true)
+      save(next, sounds: TableSound.cues(for: action, before: game, after: after))
       #if os(iOS) || os(macOS)
         busy = true
         Task {
@@ -416,7 +420,7 @@ private struct Session: Codable {
     next.hand = hand
     next.log.append("撤销 · " + undoEntries.prefix(count).joined(separator: "、"))
     next.undo.removeLast(count)
-    save(next)
+    save(next, sounds: [.undo])
   }
   func finish() {
     guard let game else { return }

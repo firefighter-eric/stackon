@@ -27,7 +27,14 @@ import { Editor, Help, Setup } from "./Setup.tsx";
 import { Seat, layout, Center, usePrivacy, useWide } from "./Seats.tsx";
 import { Bet } from "./Bet.tsx";
 import { Settlement, Summary, History } from "./Settlement.tsx";
-import { clink } from "./audio.ts";
+import {
+  actionSounds,
+  playSound,
+  prepareAudio,
+  previewSound,
+  stopAudio,
+  type Cue,
+} from "./audio.ts";
 
 type Dialog =
   | "settings"
@@ -69,6 +76,16 @@ export function App({ initial }: { initial: Session }) {
   const next = ended ? afterHand(s, v) : null;
   const close = () => open(null);
   useEffect(() => {
+    const hide = () => {
+      if (document.hidden) stopAudio();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      stopAudio();
+    };
+  }, []);
+  useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
     let alive = true;
     navigator.serviceWorker.ready.then(() => {
@@ -88,7 +105,7 @@ export function App({ initial }: { initial: Session }) {
   async function save(
     create: () => Session,
     after: Dialog | null = null,
-    chips = false,
+    feedback?: Action | "begin" | "undo" | "call",
   ) {
     if (
       gate.current ||
@@ -101,14 +118,28 @@ export function App({ initial }: { initial: Session }) {
     wait(true);
     try {
       const data = create();
-      if (data.hand) view(data.hand);
-      if (data.config.sound) clink(chips);
+      const result = data.hand ? view(data.hand) : null;
+      const cues: Cue[] =
+        typeof feedback === "string"
+          ? [feedback]
+          : feedback && v && result
+            ? actionSounds(feedback, v, result)
+            : [];
+      if (data.config.sound && cues.length) prepareAudio();
       const updated = await commit(data);
       saved.current = updated.rev;
       privacy.cover();
       set(updated);
       open(after);
-      if (chips) lockUntil.current = Date.now() + 200;
+      if (updated.config.sound) void playSound(cues);
+      else stopAudio();
+      if (
+        feedback === "begin" ||
+        (typeof feedback === "object" &&
+          ["call", "raise", "pay"].includes(feedback.type))
+      ) {
+        lockUntil.current = Date.now() + 200;
+      }
     } catch (e) {
       fail(e instanceof Error ? e.message : "无法保存，请重试");
     } finally {
@@ -117,11 +148,7 @@ export function App({ initial }: { initial: Session }) {
     }
   }
   function act(a: Action) {
-    void save(
-      () => move(s, a),
-      null,
-      a.type === "call" || a.type === "raise" || a.type === "pay",
-    );
+    void save(() => move(s, a), null, a);
   }
   function confirm(a: Action) {
     plan(a);
@@ -150,7 +177,7 @@ export function App({ initial }: { initial: Session }) {
           exited,
         ),
       null,
-      true,
+      "begin",
     );
   }
   function nextHand() {
@@ -204,6 +231,9 @@ export function App({ initial }: { initial: Session }) {
             <Bet
               v={v}
               name={c.players[active].name}
+              onChip={() => {
+                if (c.sound) void playSound(["chip"]);
+              }}
               angle={angle}
               act={act}
               close={close}
@@ -235,7 +265,7 @@ export function App({ initial }: { initial: Session }) {
             </div>
             <button
               className="game-btn amber wide"
-              onClick={() => save(() => rewind(s, steps))}
+              onClick={() => save(() => rewind(s, steps), null, "undo")}
             >
               撤销 {steps} 步
             </button>
@@ -348,11 +378,19 @@ export function App({ initial }: { initial: Session }) {
                   save(
                     () => ({ ...s, config: { ...c, sound: !c.sound } }),
                     "menu",
+                    "call",
                   )
                 }
               >
                 音效{c.sound ? "开" : "关"}{" "}
                 {c.sound ? <Volume2 /> : <VolumeX />}
+              </button>
+              <button
+                className="ink"
+                disabled={!c.sound}
+                onClick={() => previewSound(c.sound)}
+              >
+                试听筹码声 <Volume2 />
               </button>
               <button
                 className="ink"
@@ -439,7 +477,7 @@ export function App({ initial }: { initial: Session }) {
               c={c}
               update={config}
               settings={() => edit(0)}
-              begin={() => save(() => start(s, c), null, true)}
+              begin={() => save(() => start(s, c), null, "begin")}
             />
           ) : (
             v && (

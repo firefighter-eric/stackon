@@ -1,3 +1,4 @@
+import { previewSound } from "./audio.ts";
 import { useState } from "react";
 import {
   ArrowDown,
@@ -196,7 +197,10 @@ export function Editor({
         <button
           className="ink"
           aria-pressed={draft.sound}
-          onClick={() => change({ sound: !draft.sound })}
+          onClick={() => {
+            previewSound(!draft.sound);
+            change({ sound: !draft.sound });
+          }}
         >
           {draft.sound ? <Volume2 /> : <VolumeX />} 音效
           {draft.sound ? "开" : "关"}

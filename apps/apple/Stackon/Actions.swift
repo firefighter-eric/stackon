@@ -51,6 +51,7 @@ struct BetEditor: View {
         let disabled = target + amount > turn.max
         Button {
           update(target + amount)
+          store.selectChip()
         } label: {
           TableArt("chip-\(i)").aspectRatio(1, contentMode: .fit)
             .overlay {

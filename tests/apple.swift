@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 
 // Run with tests/apple.sh. This links the production Rust archive and Swift store.
@@ -106,6 +107,13 @@ private func electronicCards() throws {
   try check(shown.applying(.pay(result.winners)).replay().awards == [200, 200])
 }
 
+@MainActor private final class SoundTrace: TableSoundOutput {
+  var events: [[TableSound]] = []
+  var stops = 0
+  func play(_ cues: [TableSound]) { events.append(cues) }
+  func stop() { stops += 1 }
+}
+
 @main @MainActor
 struct AppleTests {
   // Wait for the app's tap guard instead of relying on a specific delay.
@@ -121,6 +129,56 @@ struct AppleTests {
         try await Task.sleep(for: .milliseconds(10))
       }
     }
+  }
+
+  static func soundEffects(_ url: URL) async throws {
+    let folder = URL(filePath: "apps/chips/public/sounds", directoryHint: .isDirectory)
+    for cue in TableSound.allCases {
+      let clip = try AVAudioPlayer(contentsOf: folder.appending(path: cue.rawValue + ".wav"))
+      try check(clip.numberOfChannels == 1 && (0.1...0.8).contains(clip.duration))
+    }
+    let trace = SoundTrace()
+    var table = TableStore(file: url, audio: trace)
+    table.start(table.config)
+    table.perform(.call(1))
+    try check(table.error != nil && trace.events == [[.begin]])
+    table.error = nil
+    table.sound()
+    table.selectChip()
+    try await act(table, .call(0))
+    try check(trace.events == [[.begin]] && trace.stops == 1)
+    table = TableStore(file: url, audio: trace)
+    try check(!table.config.sound && trace.events.count == 1)
+    table.sound()
+    table.selectChip()
+    try await act(table, .call(1), .deal, .raise(1, to: 20))
+    table.rewind(1)
+    try await act(table, .raise(1, to: 20), .fold(0), .pay([[1]]))
+    try check(
+      trace.events == [
+        [.begin], [.call], [.chip], [.check], [.flop], [.raise], [.undo], [.raise], [.fold],
+        [.payout],
+      ])
+
+    let digital = TableStore(file: url.appendingPathExtension("digital"), audio: trace)
+    var settings = digital.config
+    settings.digital = true
+    trace.events = []
+    digital.start(settings)
+    digital.peek(0)
+    digital.cover()
+    try check(trace.events == [[.begin]])
+    try await act(
+      digital, .call(0), .call(1), .call(1), .call(0), .raise(1, to: 990), .call(0), .show)
+    try check(
+      trace.events == [
+        [.begin], [.call], [.check, .flop], [.check], [.check, .deal], [.allin], [.allin, .deal],
+        [.reveal],
+      ])
+    trace.events = []
+    let blocked = TableStore(file: url.appending(path: "not-a-file"), audio: trace)
+    blocked.start(settings)
+    try check(blocked.error != nil && trace.events.isEmpty)
   }
 
   static func opening(_ url: URL) async throws {
@@ -323,6 +381,8 @@ struct AppleTests {
       try payouts()
       try electronicCards()
       print("PASS  Apple ABI, betting, pots and private cards")
+      try await soundEffects(work.appending(path: "audio.json"))
+      print("PASS  Audio files, committed actions, mute, auto-deal and silent recovery")
       try await opening(work.appending(path: "opening.json"))
       print("PASS  Setup, individual stacks, heads-up order and next dealer preview")
       try await physical(work.appending(path: "physical.json"))

@@ -84,9 +84,10 @@ struct SettingsEditor: View {
       }
       HStack {
         Button(draft.around ? "三四人围坐" : "三四人对坐") { draft.around.toggle() }
-        #if os(iOS)
-          Button(draft.sound ? "音效　开" : "音效　关") { draft.sound.toggle() }
-        #endif
+        Button(draft.sound ? "音效　开" : "音效　关") {
+          draft.sound.toggle()
+          store.previewSound(draft.sound)
+        }
       }
       Inlay()
       seatPicker

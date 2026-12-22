@@ -10,12 +10,14 @@ export function Bet({
   close,
   act,
   name,
+  onChip,
 }: {
   v: View;
   angle: number;
   close: () => void;
   act: (action: Action) => void;
   name: string;
+  onChip: () => void;
 }) {
   const t = v.turn!;
   const old = v.players[t.seat].round;
@@ -83,7 +85,10 @@ export function Bet({
             key={val}
             disabled={to + val > t.max}
             aria-label={"再加 " + val}
-            onClick={() => update(to + val)}
+            onClick={() => {
+              update(to + val);
+              onChip();
+            }}
           >
             <Chips value={val} index={i} />
           </button>
