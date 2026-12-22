@@ -123,12 +123,90 @@ struct AppleTests {
     }
   }
 
+  static func opening(_ url: URL) async throws {
+    var table = TableStore(file: url)
+    var draft = OpeningDraft(table.config)
+    try check(draft.settings.players.count == 2 && !draft.settings.digital)
+    for size in 2...6 {
+      draft.resize(size)
+      for dealer in 0..<size {
+        draft.settings.button = dealer
+        let preview = draft.settings.preview()
+        try check(preview?.sb == (size == 2 ? dealer : (dealer + 1) % size))
+        try check(preview?.bb == (size == 2 ? 1 - dealer : (dealer + 2) % size))
+        try check(preview?.turn?.seat == (size == 2 ? dealer : (dealer + 3) % size))
+      }
+    }
+    draft.settings.players[5].name = "阿六"
+    draft.setChips(3805, for: 5)
+    draft.resize(2)
+    try check(draft.settings.button == 0 && draft.settings.players.count == 2)
+    draft.resize(6)
+    try check(draft.settings.players.last?.name == "阿六")
+    try check(
+      draft.settings.players.last?.balance == 3805 && draft.settings.players.last?.buy == 3805)
+    draft.resize(2)
+    draft.setAll(2350)
+    draft.resize(6)
+    try check(draft.settings.players.allSatisfy { $0.buy == 2350 && $0.balance == 2350 })
+    draft.setChips(2350, for: 1)
+    try check(draft.canRestore)
+    draft.restoreIndividual()
+    try check(!draft.canRestore && draft.settings.players[5].balance == 3805)
+    draft.settings.button = 5
+    draft.remove(1)
+    try check(draft.settings.button == 4 && draft.settings.players[4].name == "阿六")
+    draft.resize(6)
+    try check(Set(draft.settings.players.map(\.id)).count == 6)
+    for index in stride(from: 5, through: 2, by: -1) { draft.settings.move(index, by: -1) }
+    draft.settings.button = 0
+    draft.setAll(2350)
+    draft.setChips(0, for: 2)
+    try check(draft.problem != nil)
+    table.start(draft.settings)
+    try check(table.error != nil && table.game == nil)
+    table.error = nil
+    draft.setChips(120, for: 2)
+    draft.resize(2)
+    draft.settings.players[0].name = "小王"
+    draft.settings.players[1].name = " 小王 "
+    try check(draft.problem != nil)
+    draft.settings.players[1].name = "阿明"
+    draft.settings.small = 10
+    try check(draft.problem != nil)
+    draft.settings.small = 5
+    draft.setChips(500, for: 0)
+    draft.settings.move(0, by: -1)
+    try check(draft.problem == nil && draft.settings.button == 1)
+    table.configure(draft.settings)
+    table = TableStore(file: url)
+    try check(table.config == draft.settings)
+    table.start(table.config)
+    try check(table.config.players.map(\.buy) == [2350, 500] && table.hand?.stacks == [2350, 500])
+    try check(table.game?.turn?.seat == 1 && table.game?.sb == 1 && table.game?.bb == 0)
+    try check(table.game?.players.map(\.stack) == [2340, 495])
+    try await act(table, .call(1), .call(0), .deal)
+    for street in 1...3 {
+      try check(table.game?.street == street && table.game?.turn?.seat == 0)
+      try check(table.config.button == 1 && table.nextHandPreview == nil)
+      try await act(table, .call(0), .call(1))
+      if street < 3 { try await act(table, .deal) }
+    }
+    try await act(table, .pay([[1]]))
+    try check(
+      table.nextHandPreview?.button == 0 && table.nextHandPreview?.preview()?.turn?.seat == 0)
+    table.nextHand()
+    try check(table.config.button == 0 && table.game?.turn?.seat == 0)
+    try check(table.game?.sb == 0 && table.game?.bb == 1 && table.hand?.stacks == [2340, 510])
+  }
+
   static func physical(_ url: URL) async throws {
     var table = TableStore(file: url)
     var setup = table.config
+    setup.add()
+    setup.add()
     setup.players[1].paused = true
-    table.configure(setup)
-    table.start()
+    table.begin(setup, left: [])
     try check(table.game?.sb == 2 && table.game?.bb == 3 && table.hand?.deck == nil)
     let saved = try Data(contentsOf: url)
     table.perform(.call(3))
@@ -173,9 +251,9 @@ struct AppleTests {
 
   static func privacy(_ url: URL) async throws {
     var table = TableStore(file: url)
-    table.setCount(2)
-    table.setDigital(true)
-    table.start()
+    var setup = table.config
+    setup.digital = true
+    table.start(setup)
     let original = try Data(contentsOf: url)
     table.peek(0)
     let cards = table.peekCards
@@ -206,11 +284,9 @@ struct AppleTests {
 
   static func shortBlind(_ url: URL) async throws {
     let table = TableStore(file: url)
-    table.setCount(2)
     var setup = table.config
     setup.players[1] = Player(id: 1, start: 3)
-    table.configure(setup)
-    table.start()
+    table.start(setup)
     try check(table.game?.phase == .deal && table.game?.turn == nil)
     try await act(table, .deal, .pay([[0]]))
     table.nextHand()
@@ -233,10 +309,10 @@ struct AppleTests {
     let broken = Data("invalid save".utf8)
     try broken.write(to: url)
     let corrupted = TableStore(file: url)
-    corrupted.start()
+    corrupted.start(corrupted.config)
     try check(corrupted.loadFailed && corrupted.game == nil && Data(contentsOf: url) == broken)
     let unwritable = TableStore(file: url.appending(path: "blocked.json"))
-    unwritable.start()
+    unwritable.start(unwritable.config)
     try check(unwritable.error != nil && unwritable.game == nil && unwritable.number == 0)
   }
 
@@ -247,6 +323,8 @@ struct AppleTests {
       try payouts()
       try electronicCards()
       print("PASS  Apple ABI, betting, pots and private cards")
+      try await opening(work.appending(path: "opening.json"))
+      print("PASS  Setup, individual stacks, heads-up order and next dealer preview")
       try await physical(work.appending(path: "physical.json"))
       try await shortBlind(work.appending(path: "short.json"))
       print("PASS  Physical play, undo, top-ups, pauses, departures and dealer rotation")

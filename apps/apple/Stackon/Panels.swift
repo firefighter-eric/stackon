@@ -9,7 +9,6 @@ struct TableSheet: View {
 
   private var title: String {
     switch panel {
-    case .settings: "牌桌设置"
     case .between: "补码与换位"
     case .menu: "第 \(store.number) 手 · " + (store.config.digital ? "电子牌" : "实体牌")
     case .bet: store.game?.high == 0 ? "下注" : "加注"
@@ -29,7 +28,7 @@ struct TableSheet: View {
   }
   private var wide: Bool {
     switch panel {
-    case .history, .settings, .between, .settle, nil: true
+    case .history, .between, .settle, nil: true
     default: false
     }
   }
@@ -115,8 +114,7 @@ struct TableSheet: View {
 
   @ViewBuilder private var bodyContent: some View {
     switch panel {
-    case .settings(let index): SettingsEditor(store: store, index: index, between: false)
-    case .between: SettingsEditor(store: store, index: 0, between: true)
+    case .between: SettingsEditor(store: store)
     case .bet:
       if let g = store.game, let t = g.turn { BetEditor(store: store, game: g, turn: t) }
     case .settle:
@@ -183,7 +181,8 @@ struct TableSheet: View {
   }
   private var help: some View {
     VStack(alignment: .leading, spacing: 14) {
-      tip("person.2.fill", "把设备平放在桌心，选 2–6 人。点座位铭牌改名、转向或指定庄家。")
+      tip("person.2.fill", "选择 2–6 人，直接改名字和筹码。点盲位换庄，点每行的菜单换座或转向。")
+      tip("arrow.triangle.2.circlepath", "双人时庄家下小盲，翻牌前先行动，翻牌后大盲先行动。三人以上庄家左手依次是小盲、大盲。每打完一手才轮庄。")
       tip("suit.spade.fill", "实体牌由大家自己发。按提示发出公共牌，再点「已发牌」。摊牌后按池点选赢家，多人可平分。")
       tip("hand.draw.fill", "亮起的座位行动。点按或向桌心推入绿色按钮跟注、过牌。点筹码选择本轮下注总额，已投的部分会抵扣。")
       tip("eye.slash.fill", "电子牌请先遮住自己的看牌区，再按住牌背，松手盖回。同屏无法验证玩家身份。")

@@ -2,17 +2,19 @@ import SwiftUI
 
 @main
 struct StackonApp: App {
-  @State private var store = TableStore(file: testTable)
+  #if os(macOS)
+    @State private var store = TableStore(file: testTable)
 
-  // Keep UI smoke tests completely separate from the player's saved table.
-  private static var testTable: URL? {
-    #if DEBUG && os(macOS)
-      if let directory = ProcessInfo.processInfo.environment["STACKON_TEST_DIRECTORY"] {
-        return URL(fileURLWithPath: directory, isDirectory: true).appending(path: "table-v1.json")
-      }
-    #endif
-    return nil
-  }
+    // Keep UI smoke tests completely separate from the player's saved table.
+    private static var testTable: URL? {
+      #if DEBUG && os(macOS)
+        if let directory = ProcessInfo.processInfo.environment["STACKON_TEST_DIRECTORY"] {
+          return URL(fileURLWithPath: directory, isDirectory: true).appending(path: "table-v1.json")
+        }
+      #endif
+      return nil
+    }
+  #endif
 
   var body: some Scene {
     #if os(macOS)
@@ -23,13 +25,44 @@ struct StackonApp: App {
       .windowResizability(.contentMinSize)
     #else
       WindowGroup {
-        GameRoot(store: store)
+        ProtectedTable()
           .statusBarHidden()
           .persistentSystemOverlays(.hidden)
       }
     #endif
   }
 }
+
+#if os(iOS)
+  /// A background launch can happen while complete file protection is in force.
+  /// Never treat a locked save as a new or damaged table.
+  private struct ProtectedTable: View {
+    @Environment(\.scenePhase) private var scene
+    @State private var store: TableStore?
+
+    var body: some View {
+      Group {
+        if let store {
+          GameRoot(store: store)
+        } else {
+          Color.black.ignoresSafeArea()
+            .overlay { TableArt("logo").frame(width: 210, height: 82.5) }
+        }
+      }
+      .onChange(of: scene, initial: true) { restoreIfAvailable() }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.protectedDataDidBecomeAvailableNotification)
+      ) { _ in restoreIfAvailable() }
+    }
+
+    private func restoreIfAvailable() {
+      if store == nil, UIApplication.shared.isProtectedDataAvailable {
+        store = TableStore()
+      }
+    }
+  }
+#endif
 
 struct GameRoot: View {
   let store: TableStore
@@ -49,8 +82,10 @@ struct GameRoot: View {
         } else if store.closed {
           TableArt("table").ignoresSafeArea()
           TableSheet(store: store, panel: nil)
+        } else if let game = store.game {
+          TableView(store: store, game: game)
         } else {
-          TableView(store: store)
+          OpeningTable(store: store)
         }
       }
       .allowsHitTesting(store.panel == nil)

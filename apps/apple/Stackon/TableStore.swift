@@ -20,8 +20,8 @@ struct Player: Codable, Identifiable, Equatable {
   }
   var seated: Bool { !paused && balance > 0 }
 }
-struct Settings: Codable {
-  var players = (0..<4).map { Player(id: $0) }
+struct Settings: Codable, Equatable {
+  var players = (0..<2).map { Player(id: $0) }
   var digital = false, around = true, sound = true
   var button = 0, small = 5, big = 10, start = 1000
   var problem: String? {
@@ -47,9 +47,111 @@ struct Settings: Codable {
     while players.contains(where: { $0.name == player.name }) { player.name += "号" }
     players.append(player)
   }
+
+  mutating func move(_ index: Int, by delta: Int) {
+    let other = (index + delta + players.count) % players.count
+    let dealer = players[button].id
+    players.swapAt(index, other)
+    button = players.firstIndex { $0.id == dealer } ?? 0
+  }
+
+  // Ask the same engine used at deal time. A short blind may already be all in.
+  func preview() -> GameView? {
+    guard problem == nil else { return nil }
+    return try? Hand(
+      stacks: players.map { $0.seated ? $0.balance : 0 }, button: button,
+      small: small, big: big, deck: nil
+    ).replay()
+  }
+}
+
+/// Keep seats that disappear while trying different table sizes, without
+/// including them in the saved table, its total or the hand sent to Rust.
+struct OpeningDraft {
+  var settings: Settings
+  private var reserve: [Player] = []
+  private var individual: (start: Int, stacks: [Int: Int])?
+  var canRestore: Bool { individual != nil }
+
+  init(_ settings: Settings) { self.settings = settings }
+
+  var problem: String? {
+    if let seat = settings.players.firstIndex(where: { !$0.seated }) {
+      return "请填写 \(seat + 1) 号位的起始筹码"
+    }
+    if settings.small < 1 || settings.big <= settings.small {
+      return "小盲至少为 1，大盲须高于小盲"
+    }
+    return settings.problem
+  }
+
+  mutating func resize(_ count: Int) {
+    guard (2...6).contains(count) else { return }
+    while settings.players.count > count {
+      reserve.append(settings.players.removeLast())
+    }
+    while settings.players.count < count {
+      if let player = reserve.popLast() {
+        settings.players.append(player)
+      } else {
+        settings.add()
+      }
+    }
+    if settings.button >= count { settings.button = 0 }
+  }
+
+  mutating func setChips(_ amount: Int, for id: Int) {
+    // A focused TextField can echo the preset when focus resigns. Only
+    // an actual individual edit supersedes the saved stacks.
+    guard let i = settings.players.firstIndex(where: { $0.id == id }),
+      settings.players[i].balance != amount
+    else { return }
+    individual = nil
+    settings.players[i].balance = amount
+    settings.players[i].buy = amount
+  }
+
+  mutating func setAll(_ amount: Int) {
+    guard (1...99_999_999).contains(amount) else { return }
+    let all = settings.players + reserve
+    if Set(all.map(\.balance)).count > 1 {
+      individual = (
+        settings.start, Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.balance) })
+      )
+    }
+    settings.start = amount
+    applyStacks([:])
+  }
+
+  mutating func restoreIndividual() {
+    guard let original = individual else { return }
+    settings.start = original.start
+    applyStacks(original.stacks)
+    individual = nil
+  }
+
+  private mutating func applyStacks(_ stacks: [Int: Int]) {
+    for i in settings.players.indices {
+      let amount = stacks[settings.players[i].id] ?? settings.start
+      settings.players[i].balance = amount
+      settings.players[i].buy = amount
+    }
+    for i in reserve.indices {
+      let amount = stacks[reserve[i].id] ?? settings.start
+      reserve[i].balance = amount
+      reserve[i].buy = amount
+    }
+  }
+
+  mutating func remove(_ id: Int) {
+    guard settings.players.count > 2, let i = settings.players.firstIndex(where: { $0.id == id })
+    else { return }
+    let dealer = settings.players[settings.button].id
+    reserve.append(settings.players.remove(at: i))
+    settings.button = settings.players.firstIndex { $0.id == dealer } ?? 0
+  }
 }
 enum Panel: Hashable {
-  case settings(Int)
   case menu, help, bet, undo, show, settle, between, fold, allInCall, history, end, reset
 }
 
@@ -91,6 +193,7 @@ private struct Session: Codable {
       let saved = try JSONDecoder().decode(Session.self, from: Data(contentsOf: self.file))
       guard saved.schema == 1, (2...6).contains(saved.config.players.count),
         saved.config.players.indices.contains(saved.config.button),
+        Set(saved.config.players.map(\.id)).count == saved.config.players.count,
         saved.undo.allSatisfy({ saved.log.indices.contains($0) }),
         saved.undo.count <= (saved.hand?.actions.count ?? 0),
         saved.hand.map({
@@ -150,19 +253,6 @@ private struct Session: Codable {
     } catch { self.error = error.localizedDescription }
   }
 
-  func setCount(_ n: Int) {
-    guard hand == nil, (2...6).contains(n) else { return }
-    var draft = config
-    while draft.players.count < n { draft.add() }
-    draft.players = Array(draft.players.prefix(n))
-    if draft.button >= n { draft.button = 0 }
-    configure(draft)
-  }
-  func setDigital(_ flag: Bool) {
-    var draft = config
-    draft.digital = flag
-    configure(draft)
-  }
   func configure(_ draft: Settings) {
     guard hand == nil, !closed else { return }
     if let issue = draft.problem {
@@ -178,9 +268,13 @@ private struct Session: Codable {
     next.config.sound.toggle()
     save(next, feedback: true)
   }
-  func start() {
+  func start(_ draft: Settings) {
     guard hand == nil, !closed else { return }
-    begin(config, left: [])
+    if let problem = OpeningDraft(draft).problem {
+      error = problem
+      return
+    }
+    begin(draft, left: [])
   }
   var settled: Settings {
     var draft = config
@@ -198,6 +292,13 @@ private struct Session: Codable {
       return
     }
     begin(settled, left: left)
+  }
+  var nextHandPreview: Settings? {
+    guard let game, game.phase == .complete else { return nil }
+    var next = settled
+    guard next.problem == nil else { return nil }
+    next.button = nextDealer(next, previous: game)
+    return next
   }
   /// Pick the next live seat, rotating the BB rather than the dealer
   /// when a previously multiway table becomes heads up.

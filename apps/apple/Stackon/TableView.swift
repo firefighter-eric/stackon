@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TableView: View {
   let store: TableStore
+  let game: GameView
   @Environment(\.scenePhase) private var scene
 
   var body: some View {
@@ -9,7 +10,6 @@ struct TableView: View {
       // Keep each ForEach closure tied to a single render. A previous
       // seat can still be evaluated while a smaller table replaces it.
       let config = store.config
-      let game = store.game
       let layout = TableLayout(size: proxy.size, config: config)
       ZStack {
         Capsule()
@@ -17,12 +17,8 @@ struct TableView: View {
           .frame(width: layout.size.width * 0.80, height: layout.size.height * 0.71)
           .shadow(color: .black, radius: 1, y: 1)
           .allowsHitTesting(false)
-        if let game {
-          CenterPot(store: store, game: game, layout: layout)
-            .disabled(store.peekSeat != nil || store.busy)
-        } else {
-          Opening(store: store, layout: layout)
-        }
+        CenterPot(store: store, game: game, layout: layout)
+          .disabled(store.peekSeat != nil || store.busy)
         ForEach(Array(config.players.enumerated()), id: \.element.id) { index, player in
           let spot = layout.spot(index)
           Seat(
@@ -33,7 +29,7 @@ struct TableView: View {
           .frame(width: spot.width, height: spot.depth, alignment: .bottom)
           .rotationEffect(.degrees(spot.angle))
           .position(spot.position)
-          .zIndex(game?.turn?.seat == index ? 1 : 0)
+          .zIndex(game.turn?.seat == index ? 1 : 0)
         }
         .id(store.hand?.actions.count)
         corners(layout)
@@ -56,23 +52,22 @@ struct TableView: View {
   }
 
   private func corners(_ layout: TableLayout) -> some View {
-    let opening = store.game == nil
     let diameter = layout.corner
     return HStack {
       Button {
-        store.open(opening ? .settings(0) : .menu)
+        store.open(.menu)
       } label: {
         BrassIcon(symbol: "gearshape.fill", diameter: diameter)
       }
-      .accessibilityLabel(opening ? "牌桌设置" : "菜单")
+      .accessibilityLabel("菜单")
       Spacer()
       Button {
-        store.open(opening ? .help : .undo)
+        store.open(.undo)
       } label: {
-        BrassIcon(symbol: opening ? "questionmark" : "arrow.uturn.backward", diameter: diameter)
+        BrassIcon(symbol: "arrow.uturn.backward", diameter: diameter)
       }
-      .accessibilityLabel(opening ? "帮助" : "撤销")
-      .disabled(!opening && !store.canUndo)
+      .accessibilityLabel("撤销")
+      .disabled(!store.canUndo)
     }
     .padding(.horizontal, layout.cornerInset)
     .position(x: layout.size.width / 2, y: layout.cornerY)
@@ -162,148 +157,41 @@ private struct TableLayout {
   }
 }
 
-private struct Opening: View {
-  let store: TableStore
-  let layout: TableLayout
-
-  var body: some View {
-    let config = store.config
-    let scale = layout.scale
-    let width = max(1, min(380 * scale, layout.size.width * 0.90))
-    let logo = width * (layout.compact ? 0.72 : 0.91)
-    let preset = config.players.allSatisfy { $0.balance == config.start }
-    VStack(spacing: 0) {
-      TableArt("logo")
-        .frame(width: logo, height: logo * 440 / 1120)
-        .shadow(color: .black, radius: 3, y: 3)
-        .padding(.bottom, 9 * scale)
-        .accessibilityLabel("Stackon")
-      segments(["2", "3", "4", "5", "6"], selection: config.players.count - 2) {
-        store.setCount($0 + 2)
-      }
-      .padding(.bottom, 10 * scale)
-      segments(["实体牌", "电子牌"], selection: config.digital ? 1 : 0) {
-        store.setDigital($0 == 1)
-      }
-      .frame(width: width * 0.88)
-      Button {
-        store.open(.settings(0))
-      } label: {
-        HStack(spacing: 5) {
-          Text(
-            "盲注 \(fmt(config.small)) / \(fmt(config.big))　 起始 \(preset ? fmt(config.start) : "自定")")
-          Image(systemName: "chevron.right").imageScale(.small)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.62)
-        .font(TableTheme.font(max(14, 21 * scale)))
-        .shadow(color: .black, radius: 1, y: 2)
-        .frame(width: width, height: max(layout.compact ? 34 : 44, 47 * scale))
-        .contentShape(Rectangle())
-      }
-      Button {
-        store.start()
-      } label: {
-        Text("开始游戏")
-          .tracking(1.6)
-          .font(TableTheme.font(max(19, 33 * scale)))
-          .foregroundStyle(TableTheme.bronze)
-          .shadow(color: TableTheme.ivory, radius: 1, y: 1)
-          .frame(width: width * 0.84, height: max(44, 74 * scale))
-          .background { TableArt("gold").shadow(color: .black, radius: 4, y: 5) }
-          .contentShape(Capsule())
-      }
-      .accessibilityIdentifier("start")
-    }
-    .frame(width: width)
-    .offset(y: layout.compact ? 0 : -14 * scale)
-  }
-
-  private func segments(_ options: [String], selection: Int, select: @escaping (Int) -> Void)
-    -> some View
-  {
-    let numeric = options.count == 5
-    let scale = layout.scale
-    return HStack(spacing: 0) {
-      ForEach(options.indices, id: \.self) { index in
-        let selected = selection == index
-        Button {
-          select(index)
-        } label: {
-          Text(verbatim: options[index])
-            .font(
-              numeric ? .custom("Georgia-Bold", fixedSize: 26 * scale) : TableTheme.font(23 * scale)
-            )
-            .foregroundStyle(selected ? TableTheme.bronze : TableTheme.ivory)
-            .shadow(color: selected ? TableTheme.ivory : .black, radius: 1, y: 1)
-            .frame(maxWidth: .infinity)
-            .frame(height: max(layout.compact ? 32 : 40, (numeric ? 43 : 39) * scale))
-            .background { if selected { TableTheme.selected } }
-            .contentShape(Rectangle())
-            .overlay(alignment: .leading) {
-              if index > 0 { Rectangle().fill(TableTheme.brass).frame(width: 1) }
-            }
-        }
-        .accessibilityLabel(numeric ? options[index] + " 人" : options[index])
-        .accessibilityAddTraits(selected ? .isSelected : [])
-      }
-    }
-    .clipShape(Capsule())
-    .padding(5 * scale)
-    .background { TableArt("bezel").shadow(color: .black, radius: 3, y: 3) }
-  }
-}
-
 private struct Seat: View {
   let store: TableStore
   let index: Int
   let player: Player
   let dealer: Bool
-  let game: GameView?
+  let game: GameView
   let spot: Spot
   let layout: TableLayout
 
-  private var current: GamePlayer? { game?.players[index] }
-  private var active: Bool { game?.turn?.seat == index }
+  private var current: GamePlayer { game.players[index] }
+  private var active: Bool { game.turn?.seat == index }
   private var scale: CGFloat { layout.scale }
-  private var balance: Int { player.seated ? current?.stack ?? player.balance : player.balance }
+  private var balance: Int { player.seated ? current.stack : player.balance }
   private var facing: Angle { .degrees(player.flipped ? 180 : 0) }
   private var panelAngle: Double {
     (spot.angle + facing.degrees).truncatingRemainder(dividingBy: 360)
   }
-  private var canRaise: Bool { active && game?.turn?.block == nil }
+  private var canRaise: Bool { active && game.turn?.block == nil }
   private var canPeek: Bool {
-    guard let game, store.hand?.deck != nil,
+    guard store.hand?.deck != nil,
       game.players[index].live
     else { return false }
     return game.phase == .betting || game.phase == .reveal
   }
-  private var faded: Bool { !player.seated || current?.live == false }
+  private var faded: Bool { !player.seated || !current.live }
 
   var body: some View {
     VStack(spacing: (layout.compact ? 3 : 6) * scale) {
-      if let game, player.seated {
+      if player.seated {
         contribution(game)
           .rotationEffect(facing)
       }
       supplies.rotationEffect(facing)
-      Group {
-        if game == nil {
-          Button {
-            guard store.config.players.indices.contains(index),
-              store.config.players[index].id == player.id
-            else { return }
-            store.open(.settings(index), angle: panelAngle)
-          } label: {
-            plaque
-          }
-          .accessibilityLabel("设置" + player.name + "，" + fmt(balance))
-        } else {
-          plaque
-        }
-      }
-      .rotationEffect(facing)
-      if let game, let turn = game.turn, active {
+      plaque.rotationEffect(facing)
+      if let turn = game.turn, active {
         BettingButtons(
           store: store, turn: turn, stack: balance, high: game.high,
           spot: spot, height: layout.actionHeight, panelAngle: panelAngle
@@ -340,11 +228,11 @@ private struct Seat: View {
 
   @ViewBuilder
   private var supplies: some View {
-    let shown = game?.shown[index]
+    let shown = game.shown[index]
     let cards = canPeek || shown != nil
     let card = min(max(32, 44 * scale), spot.width * 0.45)
     let space = spot.width - (cards ? card * 2.2 + 6 : 0)
-    let rack = min(space, (game == nil ? 232 : cards ? 142 : 188) * scale)
+    let rack = min(space, (cards ? 142 : 188) * scale)
     HStack(spacing: 6) {
       if balance > 0 && player.seated && rack >= 59 {
         let stacks = TableArt("rack")
@@ -431,7 +319,7 @@ private struct Seat: View {
     }
     if seat.stack == 0 { return "全下" }
     if seat.acted == 0 && seat.round == 0 { return "过牌" }
-    if index == game.sb { return "小盲" }
+    if index == game.sb { return dealer ? "庄家 · 小盲" : "小盲" }
     if index == game.bb { return "大盲" }
     return ""
   }
@@ -776,6 +664,13 @@ private struct CenterPot: View {
         .buttonStyle(amber)
         .frame(width: width)
     case .complete:
+      if let next = store.nextHandPreview, next.players.filter(\.seated).count == 2 {
+        let name = next.players[next.button].name
+        Text("下一手 · \(name) 坐庄兼小盲" + (next.preview()?.turn?.seat == next.button ? "，先行动" : ""))
+          .font(.system(size: max(13, 17 * scale), weight: .semibold))
+          .foregroundStyle(TableTheme.gold)
+          .lineLimit(1).minimumScaleFactor(0.65)
+      }
       HStack(spacing: 10 * scale) {
         Button("结算明细") { store.open(.settle) }
           .buttonStyle(EnamelButtonStyle(.leather, height: layout.actionHeight))
