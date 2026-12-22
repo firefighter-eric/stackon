@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct StackonApp: App {
   #if os(macOS)
-    @State private var store = TableStore(file: testTable)
+    @State private var store = TableStore(file: testTable, audio: TableAudio())
 
     // Keep UI smoke tests completely separate from the player's saved table.
     private static var testTable: URL? {
@@ -58,7 +58,7 @@ struct StackonApp: App {
 
     private func restoreIfAvailable() {
       if store == nil, UIApplication.shared.isProtectedDataAvailable {
-        store = TableStore()
+        store = TableStore(audio: TableAudio())
       }
     }
   }
@@ -108,7 +108,10 @@ struct GameRoot: View {
     .foregroundStyle(TableTheme.ivory)
     .tint(TableTheme.gold)
     .buttonStyle(.plain)
-    .onChange(of: scene) { store.cover() }
+    .onChange(of: scene) {
+      store.cover()
+      if scene != .active { store.stopSound() }
+    }
     .alert(
       "牌桌提示",
       isPresented: Binding(

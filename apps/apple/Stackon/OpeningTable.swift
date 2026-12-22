@@ -100,15 +100,15 @@ struct OpeningTable: View {
         .shadow(color: .black, radius: 3, y: 3)
         .accessibilityLabel("Stackon")
       HStack {
-        #if os(iOS)
-          Button {
-            draft.settings.sound.toggle()
-          } label: {
-            BrassIcon(
-              symbol: settings.sound ? "speaker.wave.2.fill" : "speaker.slash.fill", diameter: 46)
-          }
-          .accessibilityLabel(settings.sound ? "关闭音效" : "打开音效")
-        #endif
+        Button {
+          draft.settings.sound.toggle()
+          store.previewSound(settings.sound)
+        } label: {
+          BrassIcon(
+            symbol: settings.sound ? "speaker.wave.2.fill" : "speaker.slash.fill", diameter: 46)
+        }
+        .accessibilityLabel(settings.sound ? "关闭音效" : "打开音效")
+        .accessibilityHint("开启时试听筹码声")
         Spacer()
         Button {
           focus = nil
@@ -170,6 +170,7 @@ struct OpeningTable: View {
         segments(values.map(fmt) + ["自定"], selected: choice) { index in
           if values.indices.contains(index) {
             draft.setAll(values[index])
+            store.selectChip(enabled: settings.sound)
           } else {
             customAmount = common ?? settings.start
             editingAll = true
@@ -204,6 +205,7 @@ struct OpeningTable: View {
           .buttonStyle(EnamelButtonStyle(.leather))
         Button("应用到全桌") {
           draft.setAll(customAmount)
+          store.selectChip(enabled: settings.sound)
           editingAll = false
         }
         .buttonStyle(EnamelButtonStyle(.amber))

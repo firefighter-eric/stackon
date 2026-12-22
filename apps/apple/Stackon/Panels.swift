@@ -125,9 +125,11 @@ struct TableSheet: View {
       }
       Button("牌局记录") { store.open(.history) }
       Button("怎么玩") { store.open(.help) }
-      #if os(iOS)
+      HStack {
         Button(store.config.sound ? "音效　开" : "音效　关") { store.sound() }
-      #endif
+        Button("试听筹码声") { store.previewSound(store.config.sound) }
+          .disabled(!store.config.sound)
+      }
       Button(store.game?.phase == .complete ? "结束本桌" : "作废本手并结束") { store.open(.end) }
         .buttonStyle(EnamelButtonStyle(.red))
       Text("本机自动保存　·　仅限虚拟筹码").font(.footnote)

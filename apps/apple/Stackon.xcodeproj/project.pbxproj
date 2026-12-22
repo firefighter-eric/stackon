@@ -20,17 +20,19 @@
   0000000000000000000000CE /* TableStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A; };
   00000000000000000000006B /* TableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableView.swift; sourceTree = "<group>"; };
   00000000000000000000006C /* OpeningTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningTable.swift; sourceTree = "<group>"; };
+  00000000000000000000006D /* TableAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableAudio.swift; sourceTree = "<group>"; };
   0000000000000000000000CF /* TableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006B; };
   0000000000000000000000D0 /* OpeningTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C; };
+  0000000000000000000000D1 /* TableAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D; };
   000000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600;}; buildConfigurationList = 00000000000000000000000A; compatibilityVersion = "Xcode 15.0"; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", en, Base, ); mainGroup = 000000000000000000000003; productRefGroup = 000000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000002, ); };
   000000000000000000000002 /* Stackon */ = {isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000B; buildPhases = (00000000000000000000000F, 000000000000000000000007, 000000000000000000000008, 000000000000000000000009, ); buildRules = (); dependencies = (); name = Stackon; productName = Stackon; productReference = 000000000000000000000006; productType = "com.apple.product-type.application"; };
-  000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000005, 000000000000000000000014, 000000000000000000000004, ); sourceTree = "<group>"; };
+  000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000005, 000000000000000000000014, 000000000000000000000018, 000000000000000000000004, ); sourceTree = "<group>"; };
   000000000000000000000004 = {isa = PBXGroup; children = (000000000000000000000006, ); name = Products; sourceTree = "<group>"; };
-  000000000000000000000005 = {isa = PBXGroup; children = (000000000000000000000064, 000000000000000000000065, 000000000000000000000066, 000000000000000000000067, 000000000000000000000068, 000000000000000000000069, 00000000000000000000006A, 00000000000000000000006B, 00000000000000000000006C, 000000000000000000000015, ); path = Stackon; sourceTree = "<group>"; };
+  000000000000000000000005 = {isa = PBXGroup; children = (000000000000000000000064, 000000000000000000000065, 000000000000000000000066, 000000000000000000000067, 000000000000000000000068, 000000000000000000000069, 00000000000000000000006A, 00000000000000000000006B, 00000000000000000000006C, 00000000000000000000006D, 000000000000000000000015, ); path = Stackon; sourceTree = "<group>"; };
   000000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stackon.app; sourceTree = BUILT_PRODUCTS_DIR; };
-  000000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000C8, 0000000000000000000000C9, 0000000000000000000000CA, 0000000000000000000000CB, 0000000000000000000000CC, 0000000000000000000000CD, 0000000000000000000000CE, 0000000000000000000000CF, 0000000000000000000000D0, ); runOnlyForDeploymentPostprocessing = 0; };
+  000000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000C8, 0000000000000000000000C9, 0000000000000000000000CA, 0000000000000000000000CB, 0000000000000000000000CC, 0000000000000000000000CD, 0000000000000000000000CE, 0000000000000000000000CF, 0000000000000000000000D0, 0000000000000000000000D1, ); runOnlyForDeploymentPostprocessing = 0; };
   000000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-  000000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000016, 000000000000000000000017, ); runOnlyForDeploymentPostprocessing = 0; };
+  000000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000016, 000000000000000000000017, 000000000000000000000019, ); runOnlyForDeploymentPostprocessing = 0; };
   00000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000001F, 000000000000000000000020, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   00000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000021, 000000000000000000000022, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
   00000000000000000000000F /* Build Rust */ = {
@@ -41,8 +43,10 @@
     shellScript = "sh \"$SRCROOT/build-kernel.sh\"";
   };
   000000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = folder; name = art; path = ../chips/public/art; sourceTree = "<group>"; };
+  000000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = folder; name = sounds; path = ../chips/public/sounds; sourceTree = "<group>"; };
   000000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
   000000000000000000000016 = {isa = PBXBuildFile; fileRef = 000000000000000000000014; };
+  000000000000000000000019 = {isa = PBXBuildFile; fileRef = 000000000000000000000018; };
   000000000000000000000017 = {isa = PBXBuildFile; fileRef = 000000000000000000000015; };
   00000000000000000000001F = {isa = XCBuildConfiguration; buildSettings = {
     SDKROOT = auto;
@@ -61,7 +65,7 @@
     CODE_SIGN_STYLE = Automatic;
     "CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
     MARKETING_VERSION = 0.1.0;
-    CURRENT_PROJECT_VERSION = 6;
+    CURRENT_PROJECT_VERSION = 7;
     TARGETED_DEVICE_FAMILY = "1,2";
     IPHONEOS_DEPLOYMENT_TARGET = 17.0;
     MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -94,7 +98,7 @@
     CODE_SIGN_STYLE = Automatic;
     "CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
     MARKETING_VERSION = 0.1.0;
-    CURRENT_PROJECT_VERSION = 6;
+    CURRENT_PROJECT_VERSION = 7;
     TARGETED_DEVICE_FAMILY = "1,2";
     IPHONEOS_DEPLOYMENT_TARGET = 17.0;
     MACOSX_DEPLOYMENT_TARGET = 14.0;
