@@ -117,7 +117,7 @@ struct OpeningTable: View {
         } label: {
           BrassIcon(symbol: "questionmark", diameter: 46)
         }
-        .accessibilityLabel("怎么玩")
+        .accessibilityLabel("帮助")
       }
     }
     .frame(maxWidth: 1000)

@@ -12,11 +12,13 @@ struct TableView: View {
       let config = store.config
       let layout = TableLayout(size: proxy.size, config: config)
       ZStack {
-        Capsule()
-          .stroke(TableTheme.gold.opacity(0.68), lineWidth: 1.4 * layout.scale)
-          .frame(width: layout.size.width * 0.80, height: layout.size.height * 0.71)
-          .shadow(color: .black, radius: 1, y: 1)
-          .allowsHitTesting(false)
+        RoundedRectangle(
+          cornerRadius: min(layout.size.width * 0.39, layout.size.height * 0.345), style: .circular
+        )
+        .stroke(TableTheme.gold.opacity(0.58), lineWidth: 1.2 * layout.scale)
+        .frame(width: layout.size.width * 0.80, height: layout.size.height * 0.71)
+        .shadow(color: .black, radius: 1, y: 1)
+        .allowsHitTesting(false)
         CenterPot(store: store, game: game, layout: layout)
           .disabled(store.peekSeat != nil || store.busy)
         ForEach(Array(config.players.enumerated()), id: \.element.id) { index, player in
@@ -584,9 +586,9 @@ private struct PushButton: View {
 extension GameView {
   fileprivate var paid: Int { players.reduce(0) { $0 + $1.paid } }
 
-  fileprivate var potLabel: String {
+  fileprivate var potAmount: Int {
     let refunds = pots?.refunds.reduce(0, +) ?? 0
-    return phase == .complete ? "已派彩 " + fmt(paid - refunds) : "底池 " + fmt(paid)
+    return phase == .complete ? paid - refunds : paid
   }
 }
 
@@ -597,19 +599,16 @@ private struct CenterPot: View {
 
   private var scale: CGFloat { layout.scale }
   private var span: CGFloat {
-    min(layout.size.width * (layout.shortLandscape ? 0.37 : 0.9), scale * 440)
+    min(layout.size.width * (layout.shortLandscape ? 0.44 : 0.94), max(300, scale * 426))
   }
-  private var pile: CGFloat { min(span * 0.32, scale * (game.board.isEmpty ? 145 : 108)) }
+  private var tight: Bool { layout.size.height < 680 }
+  private var pile: CGFloat {
+    min(span * 0.34, scale * (game.board.isEmpty ? 145 : tight ? 74 : 94))
+  }
 
   var body: some View {
-    let config = store.config
-    VStack(spacing: (layout.compact ? 6 : 12) * scale) {
-      Text(
-        "第 \(store.number) 手　\(streets[game.street])  ·  盲注 \(fmt(config.small)) / \(fmt(config.big))"
-      )
-      .font(TableTheme.font(max(14, 21 * scale)))
-      .lineLimit(1).minimumScaleFactor(0.6)
-      .shadow(color: .black, radius: 1, y: 2)
+    VStack(spacing: (tight ? 6 : 13) * scale) {
+      info.rotationEffect(.degrees(180)).accessibilityHidden(true)
       HStack(spacing: 8 * scale) {
         potText.rotationEffect(.degrees(180)).accessibilityHidden(true)
         TableArt("pot")
@@ -620,23 +619,51 @@ private struct CenterPot: View {
       if !game.board.isEmpty {
         HStack(spacing: 7 * scale) {
           ForEach(game.board, id: \.self) { value in
-            PlayingCard(value: value, width: min(51 * scale, span * 0.17))
+            PlayingCard(value: value, width: min((tight ? 42 : 50) * scale, span * 0.17))
           }
         }
       }
+      info
       controls
     }
     .frame(width: span)
     .offset(layout.centerShift(for: game.turn))
   }
 
+  private var info: some View {
+    let c = store.config
+    return HStack(spacing: 12 * scale) {
+      Text("第 \(store.number) 手")
+      separator
+      Text(streets[game.street]).foregroundStyle(TableTheme.gold)
+      separator
+      Text("盲注 \(fmt(c.small)) / \(fmt(c.big))")
+    }
+    .font(TableTheme.font(max(15, 21 * scale)))
+    .monospacedDigit()
+    .lineLimit(1).minimumScaleFactor(0.58)
+    .shadow(color: .black.opacity(0.85), radius: 1, y: 1)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var separator: some View {
+    Text("♦").foregroundStyle(TableTheme.brass)
+      .font(.custom("Georgia", fixedSize: max(11, 13 * scale)))
+      .accessibilityHidden(true)
+  }
+
   private var potText: some View {
-    Text(verbatim: game.potLabel)
-      .font(TableTheme.font(max(16, 26 * scale)))
-      .lineLimit(1)
-      .minimumScaleFactor(0.52)
-      .frame(maxWidth: .infinity)
-      .shadow(color: .black, radius: 1, y: 2)
+    VStack(spacing: 0) {
+      Text(game.phase == .complete ? "已派彩" : "底池")
+        .font(TableTheme.font(max(12, 17 * scale))).foregroundStyle(TableTheme.gold)
+      Text(verbatim: fmt(game.potAmount))
+        .font(.custom("Georgia-Bold", fixedSize: max(19, 32 * scale)))
+        .monospacedDigit()
+    }
+    .lineLimit(1).minimumScaleFactor(0.43)
+    .frame(maxWidth: .infinity)
+    .shadow(color: .black, radius: 1, y: 2)
+    .accessibilityElement(children: .combine)
   }
 
   @ViewBuilder

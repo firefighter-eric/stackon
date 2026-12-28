@@ -12,6 +12,7 @@ import { view, type Action } from "./engine.ts";
 import {
   afterHand,
   finish,
+  voidAndFinish,
   fmt,
   move,
   newTable,
@@ -23,10 +24,11 @@ import {
   type Player,
 } from "./game.ts";
 import { Frame } from "./common.tsx";
-import { Editor, Help, Setup } from "./Setup.tsx";
+import { Editor, Setup } from "./Setup.tsx";
 import { Seat, layout, Center, usePrivacy, useWide } from "./Seats.tsx";
 import { Bet } from "./Bet.tsx";
-import { Settlement, Summary, History } from "./Settlement.tsx";
+import { Help } from "./Reference.tsx";
+import { Settlement, Summary } from "./Settlement.tsx";
 import {
   actionSounds,
   playSound,
@@ -44,7 +46,6 @@ type Dialog =
   | "undo"
   | "confirm"
   | "bet"
-  | "history"
   | "help"
   | "settle"
   | "between"
@@ -223,7 +224,7 @@ export function App({ initial }: { initial: Session }) {
           )
         );
       case "help":
-        return <Help close={close} />;
+        return <Help s={s} v={v} close={close} />;
       case "bet":
         return (
           v &&
@@ -240,8 +241,6 @@ export function App({ initial }: { initial: Session }) {
             />
           )
         );
-      case "history":
-        return <History s={s} v={v} close={close} />;
       case "settle":
         return v?.pots && <Settlement s={s} v={v} close={close} act={act} />;
       case "undo":
@@ -319,7 +318,7 @@ export function App({ initial }: { initial: Session }) {
                 ? "结算本桌所有玩家，之后无法撤销派彩。"
                 : modal === "leave"
                   ? "将退回本手的所有投入并结束牌桌。已完成的手牌不受影响。"
-                  : "当前桌结算和记录会清除，保留玩家名与桌面设置。"}
+                  : "以后可从「帮助」里的「历史牌局」查看本桌结算和每手记录。新桌沿用玩家名和桌面设置。"}
             </p>
             <div className="options">
               <button className="game-btn" onClick={close}>
@@ -333,19 +332,7 @@ export function App({ initial }: { initial: Session }) {
                       ? finish(s, v!)
                       : modal === "reset"
                         ? newTable(s)
-                        : {
-                            ...s,
-                            closed: true,
-                            hand: null,
-                            history: [
-                              ...s.history,
-                              ...s.events,
-                              "本手作废，退回全部投入",
-                            ],
-                            events: [],
-                            undo: [],
-                            num: s.num - 1,
-                          },
+                        : voidAndFinish(s),
                   )
                 }
               >
@@ -366,11 +353,8 @@ export function App({ initial }: { initial: Session }) {
                   补码、换位与盲注 <ChevronRight />
                 </button>
               )}
-              <button className="ink" onClick={() => dialog("history")}>
-                牌局记录 <ChevronRight />
-              </button>
               <button className="ink" onClick={() => dialog("help")}>
-                怎么玩 <BookOpen />
+                帮助 <BookOpen />
               </button>
               <button
                 className="ink"
@@ -435,7 +419,7 @@ export function App({ initial }: { initial: Session }) {
           {setup ? (
             <button
               className="corner round right"
-              aria-label="怎么玩"
+              aria-label="帮助"
               onClick={() => dialog("help")}
             >
               ?
@@ -502,7 +486,7 @@ export function App({ initial }: { initial: Session }) {
       {s.closed && (
         <Summary
           s={s}
-          history={() => dialog("history")}
+          help={() => dialog("help")}
           reset={() => dialog("reset")}
         />
       )}

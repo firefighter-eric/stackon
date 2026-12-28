@@ -8,6 +8,26 @@ import {
 } from "./engine.ts";
 export const fmt = (value: number) => value.toLocaleString("en-US");
 export const streets = ["翻牌前", "翻牌", "转牌", "河牌"];
+export const cardFaces = [
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "J",
+  "Q",
+  "K",
+  "A",
+];
+export const suits = ["♠", "♥", "♦", "♣"];
+const cardLabel = (card: number) =>
+  suits[Math.floor(card / 13)] + cardFaces[card % 13];
+const boardLog = (board: number[]) =>
+  "公共牌 · " + board.map(cardLabel).join(" ");
 export const ranks = [
   "高牌",
   "一对",
@@ -48,7 +68,22 @@ export type Session = {
   events: string[];
   undo: number[];
   closed: boolean;
+  endedAt?: number;
 };
+
+export function tableRecord(s: Session) {
+  if (!s.closed || s.hand) throw new Error("只能归档已结束的牌桌");
+  const { players, digital, small, big } = s.config;
+  return {
+    rev: s.rev,
+    endedAt: s.endedAt,
+    num: s.num,
+    left: s.left,
+    config: { players, digital, small, big },
+    history: [...s.history, ...s.events],
+  };
+}
+export type TableRecord = ReturnType<typeof tableRecord>;
 export function player(index: number, start: number, id = index): Player {
   return {
     name: "玩家 " + (index + 1),
@@ -163,9 +198,11 @@ export function start(
   };
   const v = view(hand);
   const events = [
-    `第 ${s.num + 1} 手 · 庄家 ${players[button].name} · ${config.digital ? "电子牌" : "实体牌"}`,
+    `第 ${s.num + 1} 手 · 庄家 ${players[button].name} · 盲注 ${fmt(config.small)}/${fmt(config.big)}`,
     `${players[v.sb].name} 小盲 ${v.players[v.sb].paid} · ${players[v.bb].name} 大盲 ${v.players[v.bb].paid}`,
   ];
+  // A short blind may expose the board before anyone acts.
+  if (v.board.length) events.push(boardLog(v.board));
   return {
     ...s,
     config: { ...config, players, button },
@@ -191,7 +228,12 @@ export function afterHand(s: Session, v: View): Settings {
 function describe(names: string[], v: View, a: Action, after: View) {
   if (a.type === "deal")
     return v.runout ? "补齐公共牌" : "已发" + streets[after.street];
-  if (a.type === "show") return "摊牌 · 自动比牌";
+  if (a.type === "show") {
+    const results = after.ranks.flatMap((rank, i) =>
+      rank != null && after.shown[i] ? [names[i] + " " + ranks[rank]] : [],
+    );
+    return ["摊牌", ...results].join(" · ");
+  }
   if (a.type === "pay")
     return after.awards
       .map((award, i) => {
@@ -235,10 +277,13 @@ export function move(s: Session, a: Action): Session {
     a.type === "deal" ||
     a.type === "show" ||
     after.board.length !== before.board.length;
+  const events = [...s.events, description];
+  if (after.board.length > before.board.length)
+    events.push(boardLog(after.board));
   return {
     ...s,
     hand,
-    events: [...s.events, description],
+    events,
     undo: locked ? [] : [...s.undo, s.events.length],
   };
 }
@@ -265,6 +310,7 @@ export function finish(s: Session, v: View): Session {
   if (v.phase !== "complete") throw new Error("请先派彩");
   return {
     ...s,
+    endedAt: Date.now(),
     hand: null,
     closed: true,
     config: afterHand(s, v),
@@ -273,7 +319,22 @@ export function finish(s: Session, v: View): Session {
     undo: [],
   };
 }
+export function voidAndFinish(s: Session): Session {
+  if (!s.hand || s.closed || view(s.hand).phase === "complete")
+    throw new Error("没有可作废的手牌");
+  return {
+    ...s,
+    closed: true,
+    endedAt: Date.now(),
+    hand: null,
+    history: [...s.history, ...s.events, "本手作废，退回全部投入"],
+    events: [],
+    undo: [],
+    num: s.num - 1,
+  };
+}
 export function newTable(previous: Session): Session {
+  if (!previous.closed) throw new Error("请先结束本桌");
   const base = initial();
   const start = previous.config.start;
   return {

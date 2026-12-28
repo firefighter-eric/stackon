@@ -11,6 +11,10 @@ import {
   rewind,
   afterHand,
   finish,
+  voidAndFinish,
+  tableRecord,
+  newTable,
+  ranks,
 } from "../apps/chips/src/game.ts";
 await init(await readFile("apps/chips/public/stackon.wasm"));
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -27,6 +31,125 @@ const raise = (seat, to) => ({ type: "raise", seat, to });
 const fold = (seat) => ({ type: "fold", seat });
 const deal = { type: "deal" };
 const pay = (...picks) => ({ type: "pay", picks });
+
+test("the ten guide examples match all nine ranks in the Rust evaluator", async () => {
+  const examples = JSON.parse(
+    await readFile("apps/chips/hand-rankings.json", "utf8"),
+  );
+  assert.deepEqual(
+    examples.map((item) => item.rank),
+    [8, ...ranks.map((_, i) => i).reverse()],
+  );
+  assert.deepEqual(
+    examples.filter((item) => item.royal).map((item) => item.cards),
+    [[12, 11, 10, 9, 8]],
+  );
+  assert.notEqual(
+    Math.max(...examples[1].cards.map((value) => value % 13)),
+    12,
+  );
+  for (const { rank, cards } of examples) {
+    assert.equal(cards.length, 5);
+    assert.equal(new Set(cards).size, 5);
+    // Put the illustrated hand on the board. 2♠ and 4♥ do not improve
+    // any of these examples. The other player and burn cards use the rest.
+    const deck = Array(52);
+    const fixed = [0, 2, 5, 6, 7, 9, 11];
+    [0, 15, ...cards].forEach((card, i) => {
+      deck[fixed[i]] = card;
+    });
+    const unused = Array.from({ length: 52 }, (_, i) => i).filter(
+      (i) => !deck.includes(i),
+    );
+    for (let i = 0; i < 52; i++) deck[i] ??= unused.shift();
+    let h = hand([50, 50], 0, deck);
+    for (const a of [raise(0, 50), call(1), { type: "show" }]) h = play(h, a);
+    assert.deepEqual(view(h).board, cards);
+    assert.equal(view(h).ranks[0], rank, ranks[rank]);
+  }
+});
+
+test("a new table preserves closed results, public cards and no deck or private actions", () => {
+  const base = initial();
+  let s = start(base, {
+    ...base.config,
+    digital: true,
+    players: base.config.players.slice(0, 2),
+  });
+  assert.throws(() => tableRecord(s));
+  assert.throws(() => newTable(s));
+  s = move(move(s, raise(0, 1000)), call(1));
+  assert.ok(s.events.some((line) => line.startsWith("公共牌 · ")));
+  assert.ok(!s.events.some((line) => line.startsWith("摊牌")));
+  s = move(s, { type: "show" });
+  s = move(s, pay(...view(s.hand).winners));
+  assert.throws(() => voidAndFinish(s));
+  const closed = finish(s, view(s.hand));
+  const record = tableRecord(closed);
+  const next = newTable(closed);
+  assert.equal(record.num, 1);
+  assert.ok(record.endedAt);
+  assert.ok(record.history.some((line) => line.startsWith("摊牌 · 玩家 1 ")));
+  assert.deepEqual(
+    record.config.players.map((p) => p.balance),
+    view(s.hand).players.map((p) => p.stack),
+  );
+  assert.doesNotMatch(
+    JSON.stringify(record),
+    /"(deck|hand|actions|shown|peek)":/,
+  );
+  assert.equal(next.num, 0);
+  assert.deepEqual(next.history, []);
+  assert.deepEqual(
+    next.config.players.map((p) => p.balance),
+    [1000, 1000],
+  );
+  assert.deepEqual(
+    tableRecord({ ...closed, endedAt: undefined }).history,
+    record.history,
+  );
+});
+
+test("an all-in blind records the auto-dealt board once without requiring a bet", () => {
+  const base = initial();
+  const players = base.config.players.slice(0, 2);
+  players[1] = { ...players[1], balance: 3, buy: 3 };
+  const config = { ...base.config, players };
+  const physical = start(base, config);
+  const publicBoards = (lines) =>
+    lines.filter((line) => line.startsWith("公共牌 · "));
+  assert.deepEqual(publicBoards(physical.events), []);
+  let s = start(base, { ...config, digital: true });
+  assert.equal(view(s.hand).phase, "reveal");
+  assert.equal(view(s.hand).board.length, 5);
+  const board = publicBoards(s.events);
+  assert.equal(board.length, 1);
+  assert.equal(board[0].split(" ").length, 7);
+  s = move(s, { type: "show" });
+  s = move(s, pay(...view(s.hand).winners));
+  assert.deepEqual(
+    publicBoards(tableRecord(finish(s, view(s.hand))).history),
+    board,
+  );
+});
+
+test("voided last hand refunds blinds without changing completed hands or balances", () => {
+  const base = initial();
+  const s = start(base, {
+    ...base.config,
+    players: base.config.players.slice(0, 2),
+  });
+  const paid = move(move(s, fold(0)), pay([1]));
+  const second = start(paid, afterHand(paid, view(paid.hand)));
+  const record = tableRecord(voidAndFinish(second));
+  assert.equal(record.num, 1);
+  assert.deepEqual(
+    record.config.players.map((p) => p.balance),
+    [995, 1005],
+  );
+  assert.ok(record.history.some((line) => line.includes("收池")));
+  assert.equal(record.history.at(-1), "本手作废，退回全部投入");
+});
 
 test("heads up: BB option, postflop order and a street boundary", () => {
   let h = hand([500, 500]);

@@ -279,3 +279,186 @@ body:has(dialog[open]) {
     width: min(4.7rem, 17vh);
   }
 }
+
+.panel .back {
+  position: absolute;
+  left: 0;
+  width: 44px;
+  height: 44px;
+}
+.panel.guide,
+.panel.reference {
+  width: min(570px, 95vw);
+  padding: clamp(12px, 2vw, 22px);
+}
+.panel.guide[open],
+.panel.reference[open] {
+  display: flex;
+  flex-direction: column;
+}
+.reference-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.panel.guide[open] {
+  width: min(620px, 95vw);
+  max-height: 96dvh;
+  padding-block: 12px;
+}
+.panel.guide header,
+.panel.reference header {
+  padding-left: 44px;
+  flex: none;
+}
+.panel.guide header {
+  margin-bottom: 10px;
+  padding-bottom: 9px;
+}
+.panel.guide h2 {
+  font-size: clamp(20px, 3vw, 27px);
+}
+.guide-links {
+  display: flex;
+  justify-content: center;
+  gap: clamp(6px, 1vw, 12px);
+  margin-top: 12px;
+}
+.guide-links button {
+  flex: 1;
+  max-width: 165px;
+  padding-inline: 2px;
+  font: bold clamp(14px, 2vw, 18px) var(--serif);
+}
+.panel.reference p b {
+  color: var(--gold);
+}
+.reference-body h3:first-child {
+  margin-top: 0;
+}
+.archive-row b {
+  color: var(--gold);
+  font: bold 18px var(--serif);
+}
+.rankings {
+  /* A card and its two margins occupy 1.64 card widths per row. */
+  --paper: clamp(
+    26px,
+    (96dvh - 180px) / 16.4,
+    min(62px, (95vw - 50px) * 0.115)
+  );
+  display: grid;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  margin: 0;
+  font: bold clamp(14px, var(--paper) * 0.42, 27px) var(--serif);
+  white-space: nowrap;
+}
+.rankings li,
+.examples {
+  display: flex;
+  align-items: center;
+}
+.rankings li {
+  gap: 0.38em;
+  padding-block: calc(var(--paper) * 0.12);
+}
+.rankings li + li {
+  border-top: 1px solid #ffcd6c55;
+}
+.rankings li > span {
+  color: var(--gold);
+  font-size: 0.8em;
+  min-width: 1.3em;
+  font-variant-numeric: tabular-nums;
+}
+.examples {
+  margin-left: auto;
+  font-size: var(--paper);
+  gap: 0.085em;
+}
+.examples .card {
+  position: relative;
+  font-size: 1em;
+  width: 1em;
+  height: 1.4em;
+  border-radius: 0.1em;
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    0 2px 3px #000c;
+  animation: none;
+}
+.examples .card b {
+  position: absolute;
+  font-size: 0.4em;
+  top: 0.08em;
+  left: 0.18em;
+}
+.examples .card b:last-child {
+  inset: auto 0.18em 0.08em auto;
+  transform: rotate(180deg);
+}
+.examples .card i {
+  font-size: 0.62em;
+}
+@media (min-width: 720px) and (orientation: landscape) {
+  .panel.guide[open] {
+    width: min(1140px, 95vw);
+  }
+  .rankings {
+    --paper: clamp(
+      30px,
+      (96dvh - 180px) / 8.2,
+      min(60px, (95vw - 100px) * 0.056)
+    );
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    grid-auto-flow: column;
+    column-gap: clamp(24px, 3vw, 40px);
+    background: linear-gradient(#ffcd6c55, #ffcd6c55) center / 1px 100%
+      no-repeat;
+  }
+  .rankings li:nth-child(6) {
+    border: none;
+  }
+}
+.panel .archive-row {
+  text-align: left;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.archive-row b,
+.archive-row small {
+  display: block;
+  margin: 4px 0;
+}
+.archive-row svg {
+  flex-shrink: 0;
+}
+.hand-log {
+  border-bottom: 1px solid #b88d5799;
+}
+.hand-log summary {
+  min-height: 44px;
+  padding: 0.67em 0;
+  font-weight: 600;
+  color: var(--gold);
+  cursor: pointer;
+}
+.hand-log summary span {
+  display: block;
+  font-size: 0.91em;
+  font-weight: 400;
+  margin-top: 5px;
+  color: var(--ivory);
+}
+.hand-log[open] summary span {
+  display: none;
+}
+.hand-log .history {
+  margin: 0 0 8px;
+}
+.hand-log .history li {
+  padding: 0.32em;
+}

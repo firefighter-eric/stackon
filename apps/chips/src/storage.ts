@@ -1,4 +1,9 @@
-import { initial, type Session } from "./game.ts";
+import {
+  initial,
+  tableRecord,
+  type Session,
+  type TableRecord,
+} from "./game.ts";
 const key = "current";
 const dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open("stackon", 1);
@@ -18,6 +23,23 @@ export async function load(): Promise<Session> {
   });
 }
 
+export async function archives(s: Session): Promise<TableRecord[]> {
+  const db = await dbPromise;
+  return new Promise((resolve, reject) => {
+    const r = db
+      .transaction("tables")
+      .objectStore("tables")
+      .getAll(IDBKeyRange.bound("archive:", "archive:\uffff"));
+    r.onsuccess = () => {
+      const records: TableRecord[] = r.result;
+      if (s.closed && !records.some((record) => record.rev === s.rev))
+        records.push(tableRecord(s));
+      resolve(records.sort((a, b) => b.rev - a.rev));
+    };
+    r.onerror = () => reject(r.error);
+  });
+}
+
 // A single read/write transaction also serializes two tabs using the same table.
 export async function commit(data: Session): Promise<Session> {
   const db = await dbPromise;
@@ -32,6 +54,11 @@ export async function commit(data: Session): Promise<Session> {
         stale = true;
         tx.abort();
         return;
+      }
+      // The closed table remains readable until the new table and archive
+      // are committed together. No historical data is rewritten during play.
+      if (r.result?.closed && !data.closed) {
+        store.add(tableRecord(r.result), "archive:" + r.result.rev);
       }
       store.put(next, key);
     };
