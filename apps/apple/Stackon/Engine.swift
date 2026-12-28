@@ -2,6 +2,9 @@ import Foundation
 
 let streets = ["翻牌前", "翻牌", "转牌", "河牌"]
 let ranks = ["高牌", "一对", "两对", "三条", "顺子", "同花", "葫芦", "四条", "同花顺"]
+let cardFaces = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+let suits = ["♠", "♥", "♦", "♣"]
+func cardLabel(_ value: Int) -> String { suits[value / 13] + cardFaces[value % 13] }
 func fmt(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "en_US"))) }
 
 enum Phase: String, Decodable { case betting, deal, reveal, settle, complete }
@@ -37,6 +40,7 @@ struct GameView: Decodable {
   let ranks: [Int?]
   let awards: [Int]
   let runout: Bool
+  var boardLog: String { "公共牌 · " + board.map(cardLabel).joined(separator: " ") }
 }
 
 enum Action: Codable {

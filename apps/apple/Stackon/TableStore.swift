@@ -147,7 +147,8 @@ struct OpeningDraft {
   }
 }
 enum Panel: Hashable {
-  case menu, help, bet, undo, show, settle, between, fold, allInCall, history, end, reset
+  case menu, help, instructions, history, archives
+  case bet, undo, show, settle, between, fold, allInCall, end, reset
 }
 
 private struct Session: Codable {
@@ -159,6 +160,46 @@ private struct Session: Codable {
   var left: [Player] = []
   var log: [String] = []
   var undo: [Int] = []
+  // Optional so a table already on the device can still be resumed.
+  var archiveID: UUID?
+  var endedAt: Date?
+}
+
+/// Only public information survives closing a table. Never archive a Hand or a deck.
+struct TableRecord: Codable, Identifiable, Sendable {
+  let id: String
+  let endedAt: Date?
+  let number, small, big: Int
+  let digital: Bool
+  let players, left: [Player]
+  let log: [String]
+}
+
+struct ArchiveIndex: Sendable {
+  var records: [TableRecord] = []
+  var unreadable = 0
+
+  static func read(directory: URL, closed: TableRecord?) async throws -> Self {
+    try await Task.detached(priority: .userInitiated) {
+      var index = Self()
+      if let closed { index.records.append(closed) }
+      let urls: [URL]
+      do {
+        urls = try FileManager.default.contentsOfDirectory(
+          at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+      } catch CocoaError.fileReadNoSuchFile {
+        return index
+      }
+      for url in urls where url.pathExtension == "json" {
+        do {
+          let item = try JSONDecoder().decode(TableRecord.self, from: Data(contentsOf: url))
+          if item.id != closed?.id { index.records.append(item) }
+        } catch { index.unreadable += 1 }
+      }
+      index.records.sort { ($0.endedAt ?? .distantPast) > ($1.endedAt ?? .distantPast) }
+      return index
+    }.value
+  }
 }
 
 @MainActor @Observable final class TableStore {
@@ -181,6 +222,18 @@ private struct Session: Codable {
   var history: [String] { state.log }
   var left: [Player] { state.left }
   var closed: Bool { state.closed }
+  private var archiveDirectory: URL { file.appendingPathExtension("history") }
+  private var closedRecord: TableRecord? {
+    guard closed else { return nil }
+    return TableRecord(
+      id: state.archiveID?.uuidString ?? "legacy", endedAt: state.endedAt, number: number,
+      small: config.small, big: config.big, digital: config.digital,
+      players: config.players, left: left, log: history)
+  }
+
+  func archives() async throws -> ArchiveIndex {
+    try await ArchiveIndex.read(directory: archiveDirectory, closed: closedRecord)
+  }
 
   init(file: URL? = nil, audio: (any TableSoundOutput)? = nil) {
     self.audio = audio
@@ -227,20 +280,23 @@ private struct Session: Codable {
     cover()
   }
 
-  /// Save the action log, not a second independent betting state. The
-  /// candidate must replay and persist before it becomes visible.
+  private func write(_ value: some Encodable, to url: URL) throws {
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let data = try JSONEncoder().encode(value)
+    #if os(iOS)
+      try data.write(to: url, options: [.atomic, .completeFileProtection])
+    #else
+      try data.write(to: url, options: .atomic)
+    #endif
+  }
+
+  /// The candidate must replay and persist before it becomes visible.
   private func save(_ next: Session, sounds: [TableSound] = []) {
     guard !loadFailed else { return }
     do {
       let v = try next.hand?.replay()
-      try FileManager.default.createDirectory(
-        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-      let data = try JSONEncoder().encode(next)
-      #if os(iOS)
-        try data.write(to: file, options: [.atomic, .completeFileProtection])
-      #else
-        try data.write(to: file, options: .atomic)
-      #endif
+      try write(next, to: file)
       let muted = state.config.sound && !next.config.sound
       state = next
       game = v
@@ -359,10 +415,13 @@ private struct Session: Codable {
       next.hand = h
       next.undo = []
       next.left = departed
-      next.log.append("第 \(next.number) 手 · 庄家 \(c.players[c.button].name)")
+      next.log.append(
+        "第 \(next.number) 手 · 庄家 \(c.players[c.button].name) · 盲注 \(fmt(c.small))/\(fmt(c.big))")
       next.log.append(
         "\(c.players[g.sb].name) 小盲 \(fmt(g.players[g.sb].paid)) · \(c.players[g.bb].name) 大盲 \(fmt(g.players[g.bb].paid))"
       )
+      // Short blinds can run out the entire board before the first action.
+      if !g.board.isEmpty { next.log.append(g.boardLog) }
       save(next, sounds: [.begin])
     } catch { self.error = error.localizedDescription }
   }
@@ -385,7 +444,11 @@ private struct Session: Codable {
         message = game.runout ? "补齐公共牌" : "已发" + streets[after.street]
       case .show:
         next.undo = []
-        message = "摊牌 · 自动比牌"
+        let results = players.indices.compactMap { i -> String? in
+          guard let rank = after.ranks[i], after.shown[i] != nil else { return nil }
+          return players[i].name + " " + ranks[rank]
+        }
+        message = (["摊牌"] + results).joined(separator: " · ")
       case .fold(let i): message = label + players[i].name + " 弃牌"
       case .call(let i):
         let due = game.turn?.call ?? 0
@@ -403,6 +466,7 @@ private struct Session: Codable {
         message = lines.joined(separator: " · ")
       }
       next.log.append(message)
+      if after.board.count > game.board.count { next.log.append(after.boardLog) }
       save(next, sounds: TableSound.cues(for: action, before: game, after: after))
       #if os(iOS) || os(macOS)
         busy = true
@@ -434,10 +498,20 @@ private struct Session: Codable {
     next.hand = nil
     next.undo = []
     next.closed = true
+    next.archiveID = UUID()
+    next.endedAt = Date()
     save(next)
   }
   func reset() {
-    guard closed else { return }
+    guard let record = closedRecord else { return }
+    // The closed save is itself the latest record until we replace it. Copy it
+    // first. Retrying after interruption uses the same key and cannot duplicate it.
+    do {
+      try write(record, to: archiveDirectory.appending(path: record.id + ".json"))
+    } catch {
+      self.error = "无法保存历史牌局，已保留本桌结算。" + error.localizedDescription
+      return
+    }
     var fresh = Session()
     fresh.config = config
     fresh.config.button = 0

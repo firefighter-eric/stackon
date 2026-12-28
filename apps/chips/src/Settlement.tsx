@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Frame, Card } from "./common.tsx";
-import { fmt, ranks, type Session } from "./game.ts";
+import { fmt, ranks, type Session, type TableRecord } from "./game.ts";
 import { view, play, type View, type Action } from "./engine.ts";
 export function Settlement({
   s,
@@ -138,7 +138,13 @@ export function Settlement({
     </Frame>
   );
 }
-export function Ledger({ s, v }: { s: Session; v?: View | null }) {
+export function Ledger({
+  s,
+  v,
+}: {
+  s: Pick<TableRecord, "config" | "left">;
+  v?: View | null;
+}) {
   const all = [...s.config.players, ...s.left];
   return (
     <table>
@@ -177,45 +183,24 @@ export function Ledger({ s, v }: { s: Session; v?: View | null }) {
 export function Summary({
   s,
   reset,
-  history,
+  help,
 }: {
   s: Session;
   reset: () => void;
-  history: () => void;
+  help: () => void;
 }) {
   return (
     <section className="panel summary">
       <h2>本桌结算 · {s.num} 手</h2>
       <Ledger s={s} />
       <div className="options">
-        <button className="game-btn" onClick={history}>
-          牌局记录
+        <button className="game-btn" onClick={help}>
+          帮助
         </button>
         <button className="game-btn amber" onClick={reset}>
           再开一桌
         </button>
       </div>
     </section>
-  );
-}
-export function History({
-  s,
-  v,
-  close,
-}: {
-  s: Session;
-  v: View | null;
-  close: () => void;
-}) {
-  const lines = [...s.history, ...s.events];
-  return (
-    <Frame title="牌局记录" onClose={close}>
-      {!s.closed && <Ledger s={s} v={v} />}
-      <ol className="history">
-        {lines.reverse().map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ol>
-    </Frame>
   );
 }

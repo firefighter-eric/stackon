@@ -317,9 +317,9 @@ export function Editor({
   );
 }
 
-export function Help({ close }: { close: () => void }) {
+export function Instructions() {
   return (
-    <Frame title="怎么玩" onClose={close}>
+    <>
       <h3>把设备平放在桌子中间</h3>
       <p>
         选 2–6
@@ -335,11 +335,11 @@ export function Help({ close }: { close: () => void }) {
       </p>
       <h3>分池与纠错</h3>
       <p>
-        未跟注的超额会退回。实体牌按池点赢家，可多选平分。零头从庄家左侧起顺时针分配。点右上角撤销，已发新牌或已亮牌不能回退。左上角可查看流水。
+        未跟注的超额会退回。实体牌按池点赢家，可多选平分。零头从庄家左侧起顺时针分配。点右上角撤销，已发新牌或已亮牌不能回退。
       </p>
       <p>
         这是一张本地虚拟筹码桌。牌局只保存在当前浏览器，清除网站数据会丢失记录。
       </p>
-    </Frame>
+    </>
   );
 }

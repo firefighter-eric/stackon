@@ -518,8 +518,17 @@ svg {
   font-size: 1.27rem;
   letter-spacing: 0.02em;
 }
+.round-info span,
+.middle small {
+  color: var(--gold);
+}
 .round-info em {
-  margin: 0 0.28em;
+  margin: 0 0.62em;
+  font:
+    normal 0.65em Georgia,
+    serif;
+  color: var(--trim);
+  vertical-align: middle;
 }
 .middle {
   width: 100%;
@@ -532,8 +541,20 @@ svg {
 .middle > div {
   flex: 1;
 }
-.middle .reverse {
+.center .reverse {
   rotate: 180deg;
+}
+.middle small {
+  display: block;
+  font-size: max(0.65em, 13px);
+}
+.middle strong {
+  font:
+    bold 1.23em/1.12 Georgia,
+    serif;
+}
+.center.with-board .pot {
+  width: 21%;
 }
 .pot {
   width: 32%;

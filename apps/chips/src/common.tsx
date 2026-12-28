@@ -4,16 +4,19 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
+import { cardFaces, suits } from "./game.ts";
 export function Frame({
   title,
   onClose,
+  onBack,
   angle = 0,
   children,
   kind = "",
 }: {
   title: string;
   onClose: () => void;
+  onBack?: () => void;
   angle?: number;
   children: ReactNode;
   kind?: string;
@@ -36,6 +39,11 @@ export function Frame({
       }}
     >
       <header>
+        {onBack && (
+          <button className="round back" onClick={onBack} aria-label="返回">
+            <ChevronLeft />
+          </button>
+        )}
         <h2>{title}</h2>
         <button className="round close" onClick={onClose} aria-label="关闭">
           <X />
@@ -45,18 +53,26 @@ export function Frame({
     </dialog>
   );
 }
-export function Card({ value }: { value: number }) {
+export function Card({
+  value,
+  illustrated = false,
+}: {
+  value: number;
+  illustrated?: boolean;
+}) {
   const suit = Math.floor(value / 13);
+  const face = cardFaces[value % 13];
   return (
-    <span className={`card ${suit === 1 || suit === 2 ? "red" : ""}`}>
-      <b>
-        {
-          ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"][
-            value % 13
-          ]
-        }
-      </b>
-      <i>{["♠", "♥", "♦", "♣"][suit]}</i>
+    <span
+      className={`card ${suit === 1 || suit === 2 ? "red" : ""}`}
+      role={illustrated ? "img" : undefined}
+      aria-label={
+        illustrated ? ["黑桃", "红心", "方块", "梅花"][suit] + face : undefined
+      }
+    >
+      <b>{face}</b>
+      <i>{suits[suit]}</i>
+      {illustrated && <b aria-hidden="true">{face}</b>}
     </span>
   );
 }

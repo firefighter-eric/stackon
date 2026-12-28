@@ -6,6 +6,7 @@ struct TableSheet: View {
   let store: TableStore
   let panel: Panel?
   @State private var contentHeight: CGFloat = 300
+  @State private var selected: TableRecord?
 
   private var title: String {
     switch panel {
@@ -19,8 +20,10 @@ struct TableSheet: View {
         ? "结算明细" : (store.game?.winners.isEmpty == true ? "选择赢家" : "派彩确认")
     case .allInCall: "全下跟注"
     case .fold: "确认弃牌"
-    case .help: "怎么玩"
-    case .history: "牌局记录"
+    case .help: "牌型大小"
+    case .history: "本桌记录"
+    case .archives: selected == nil ? "历史牌局" : "牌局详情"
+    case .instructions: "玩法说明"
     case .end: store.game?.phase == .complete ? "结束本桌" : "作废本手并结束"
     case .reset: "再开一桌"
     case nil: "本桌结算 · \(store.number) 手"
@@ -28,7 +31,7 @@ struct TableSheet: View {
   }
   private var wide: Bool {
     switch panel {
-    case .history, .between, .settle, nil: true
+    case .history, .archives, .instructions, .between, .settle, nil: true
     default: false
     }
   }
@@ -39,6 +42,10 @@ struct TableSheet: View {
       let width = sideways ? proxy.size.height : proxy.size.width
       let height = sideways ? proxy.size.width : proxy.size.height
       let pad: CGFloat = width < 480 ? 15 : 25
+      let guideWidth: CGFloat = width >= 720 && width > height ? 1140 : 620
+      let limit: CGFloat = panel == .help ? guideWidth : wide ? 570 : 430
+      let sheetWidth = min(limit, max(220, width - 24))
+      let available = max(56, height - (panel == .help ? 184 : 128))
       let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
       VStack(spacing: 10) {
         ZStack(alignment: .trailing) {
@@ -48,6 +55,16 @@ struct TableSheet: View {
             .padding(.horizontal, 43)
             .frame(maxWidth: .infinity, minHeight: 44)
             .accessibilityAddTraits(.isHeader)
+          if panel == .instructions || panel == .history || panel == .archives {
+            Button {
+              if selected != nil { selected = nil } else { store.open(.help) }
+            } label: {
+              BrassIcon(symbol: "chevron.left", diameter: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(selected != nil ? "返回历史牌局" : "返回帮助")
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
           if panel != nil {
             Button {
               store.close()
@@ -62,23 +79,27 @@ struct TableSheet: View {
         .shadow(color: .black, radius: 2, y: 2)
         Inlay()
         ScrollView {
-          VStack(spacing: 13) { bodyContent }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 3)
-            .padding(.vertical, 6)
-            .onGeometryChange(for: CGFloat.self) {
-              ceil($0.size.height)
-            } action: {
-              contentHeight = $0
-            }
+          VStack(spacing: 13) {
+            bodyContent(width: sheetWidth - 2 * pad - 6, height: available - 12)
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, 3)
+          .padding(.vertical, 6)
+          .onGeometryChange(for: CGFloat.self) {
+            ceil($0.size.height)
+          } action: {
+            contentHeight = $0
+          }
         }
-        .frame(height: max(56, min(contentHeight, height - 128)))
+        .frame(height: max(56, min(contentHeight, available)))
+        .id(selected?.id)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        if panel == .help { helpLinks }
       }
       .padding(.horizontal, pad)
       .padding(.vertical, 15)
-      .frame(width: min(wide ? 570 : 430, max(220, width - 24)))
+      .frame(width: sheetWidth)
       .background {
         TableArt("hide", tiled: true)
           .overlay(
@@ -112,7 +133,7 @@ struct TableSheet: View {
     #endif
   }
 
-  @ViewBuilder private var bodyContent: some View {
+  @ViewBuilder private func bodyContent(width: CGFloat, height: CGFloat) -> some View {
     switch panel {
     case .between: SettingsEditor(store: store)
     case .bet:
@@ -123,8 +144,7 @@ struct TableSheet: View {
       if store.game?.phase == .complete {
         Button("补码、换位与盲注") { store.open(.between) }.buttonStyle(EnamelButtonStyle(.amber))
       }
-      Button("牌局记录") { store.open(.history) }
-      Button("怎么玩") { store.open(.help) }
+      Button("帮助") { store.open(.help) }
       HStack {
         Button(store.config.sound ? "音效　开" : "音效　关") { store.sound() }
         Button("试听筹码声") { store.previewSound(store.config.sound) }
@@ -133,8 +153,7 @@ struct TableSheet: View {
       Button(store.game?.phase == .complete ? "结束本桌" : "作废本手并结束") { store.open(.end) }
         .buttonStyle(EnamelButtonStyle(.red))
       Text("本机自动保存　·　仅限虚拟筹码").font(.footnote)
-    case .help:
-      help
+    case .help: Rankings(width: width, height: height)
     case .undo:
       Text("点选要撤销到的操作。该步及之后的动作都会退回。")
         .font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -164,24 +183,42 @@ struct TableSheet: View {
         store.game?.phase == .complete ? "结算所有玩家的余额，结束后无法撤销派彩。" : "退回本手全部投入，再按上一手的余额结算整桌。", "确认结束"
       ) { store.finish() }
     case .reset:
-      confirm("清除这桌的结算和记录，保留名字与桌面设置。", "确认重开") { store.reset() }
+      confirm("以后可从「帮助」里的「历史牌局」查看本桌结算和每手记录。新桌沿用玩家名和桌面设置。", "确认重开", danger: false) { store.reset() }
+    case .instructions:
+      ComparisonRules()
+      Inlay()
+      instructions
+    case .archives:
+      if let record = selected {
+        Text(record.caption).font(.subheadline).foregroundStyle(TableTheme.gold)
+        Ledger(current: record.players, left: record.left)
+        Inlay()
+        HandLog(entries: record.log)
+      } else {
+        ArchiveList(store: store, selected: $selected)
+      }
     case .history, nil:
-      Ledger(store: store)
+      Ledger(current: store.config.players, left: store.left, game: store.game)
       if panel == .history {
         Inlay()
-        let entries = store.history
-        LazyVStack(alignment: .leading, spacing: 10) {
-          ForEach(entries.indices.reversed(), id: \.self) { i in
-            Text(verbatim: entries[i]).fixedSize(horizontal: false, vertical: true)
-          }
-        }
+        HandLog(entries: store.history)
       } else {
-        Button("牌局记录") { store.open(.history) }
+        Button("帮助") { store.open(.help) }
         Button("再开一桌") { store.open(.reset) }.buttonStyle(EnamelButtonStyle(.amber))
       }
     }
   }
-  private var help: some View {
+  private var helpLinks: some View {
+    HStack(spacing: 10) {
+      Button("玩法说明") { store.open(.instructions) }
+      if store.game != nil || store.closed {
+        Button("本桌记录") { store.open(.history) }
+      }
+      Button("历史牌局") { store.open(.archives) }
+    }.frame(maxWidth: 510)
+  }
+
+  private var instructions: some View {
     VStack(alignment: .leading, spacing: 14) {
       tip("person.2.fill", "选择 2–6 人，直接改名字和筹码。点盲位换庄，点每行的菜单换座或转向。")
       tip("arrow.triangle.2.circlepath", "双人时庄家下小盲，翻牌前先行动，翻牌后大盲先行动。三人以上庄家左手依次是小盲、大盲。每打完一手才轮庄。")
@@ -219,24 +256,25 @@ struct Inlay: View {
 }
 
 private struct Ledger: View {
-  let store: TableStore
+  let current: [Player]
+  let left: [Player]
+  var game: GameView?
   var body: some View {
     Grid(horizontalSpacing: 9, verticalSpacing: 12) {
       GridRow {
-        Text("玩家").gridColumnAlignment(.leading)
-        Text("累计入桌").gridColumnAlignment(.trailing)
-        Text("余额").gridColumnAlignment(.trailing)
-        Text("净变化").gridColumnAlignment(.trailing)
-      }.font(.subheadline.bold()).foregroundStyle(TableTheme.gold)
-      let current = store.config.players
-      let all = current + store.left
+        Text("玩家").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+        Text("累计入桌").frame(maxWidth: .infinity, alignment: .trailing).gridColumnAlignment(.trailing)
+        Text("余额").frame(maxWidth: .infinity, alignment: .trailing).gridColumnAlignment(.trailing)
+        Text("净变化").frame(maxWidth: .infinity, alignment: .trailing).gridColumnAlignment(.trailing)
+      }.font(.system(size: 15, weight: .bold)).foregroundStyle(TableTheme.gold)
+      let all = current + left
       ForEach(all.indices, id: \.self) { i in
         let p = all[i]
         let stack =
-          (i < current.count && p.seated ? store.game?.players[i].stack : nil) ?? p.balance
+          (i < current.count && p.seated ? game?.players[i].stack : nil) ?? p.balance
         let change = stack - p.buy
         GridRow {
-          Text(p.name + (i >= current.count ? " · 离" : ""))
+          Text(p.name + (i >= current.count ? " · 离" : "")).lineLimit(2)
           Text(fmt(p.buy))
           Text(fmt(stack))
           Text((change > 0 ? "+" : "") + fmt(change)).foregroundStyle(

@@ -305,6 +305,81 @@ struct AppleTests {
     try check(table.config.players.map(\.balance) == [1000, 1125, 985])
     table.reset()
     try check(!table.closed && table.left.isEmpty && table.history.isEmpty && table.number == 0)
+    let records = try await TableStore(file: url).archives().records
+    try check(records.count == 1 && records[0].number == 2)
+    try check(records[0].left == [left] && records[0].players.map(\.balance) == [1000, 1125, 985])
+    try check(records[0].log.last == "本手作废，退回全部投入")
+    try check(records[0].log.contains(where: { $0.contains("补码 100") }))
+  }
+
+  static func archive(_ url: URL) async throws {
+    var table = TableStore(file: url)
+    try check(try await table.archives().records.isEmpty)
+    var setup = table.config
+    setup.digital = true
+    table.start(setup)
+    table.peek(0)
+    table.open(.instructions, angle: 180)
+    try check(table.panel == nil)
+    table.cover()
+    let before = try Data(contentsOf: url)
+    for panel in [Panel.help, .history, .archives, .instructions] {
+      table.open(panel, angle: 180)
+      try check(table.panel == panel && table.angle == 180)
+      table.close()
+    }
+    try check(try Data(contentsOf: url) == before && table.angle == 0)
+    try await act(table, .raise(0, to: 1000), .call(1), .show)
+    let winners = table.game!.winners
+    try await act(table, .pay(winners))
+    let balances = table.settled.players
+    table.finish()
+    table = TableStore(file: url)
+    let closed = try await table.archives().records
+    try check(closed.count == 1 && closed[0].players == balances && closed[0].endedAt != nil)
+    try check(closed[0].log.contains { $0.hasPrefix("公共牌 · ") })
+    try check(closed[0].log.contains { $0.hasPrefix("摊牌 · ") })
+    let directory = url.appendingPathExtension("history")
+    // Simulate a full/unwritable archive. Never replace the closed save on error.
+    let saved = try Data(contentsOf: url)
+    try Data().write(to: directory)
+    table.reset()
+    try check(table.error != nil && table.closed && (try Data(contentsOf: url)) == saved)
+    try FileManager.default.removeItem(at: directory)
+    table = TableStore(file: url)
+    table.reset()
+    let record = directory.appending(path: closed[0].id + ".json")
+    let json = try String(contentsOf: record, encoding: .utf8)
+    for field in ["deck", "hand", "peek", "actions", "shown"] {
+      try check(!json.contains("\"\(field)\""))
+    }
+    // Power loss between the archive and the new table. Retrying is idempotent.
+    try saved.write(to: url)
+    table = TableStore(file: url)
+    try check(try await table.archives().records.count == 1)
+    table.reset()
+    table.start(table.config)
+    try await act(table, .fold(0), .pay([[1]]))
+    table.finish()
+    table.reset()
+    table = TableStore(file: url)
+    let records = try await table.archives().records
+    try check(records.count == 2 && records[1].id == closed[0].id && records[1].players == balances)
+    try check(records[0].number == 1 && records[0].players.map(\.balance) == [995, 1005])
+    try check(!records[0].log.contains(where: { $0.hasPrefix("摊牌") }))
+    try Data("invalid".utf8).write(to: directory.appending(path: "invalid.json"))
+    let index = try await table.archives()
+    try check(index.unreadable == 1 && index.records.count == 2)
+    // A closed v1 table from before archiving has no date or identifier.
+    var legacy = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+    legacy["endedAt"] = nil
+    legacy["archiveID"] = nil
+    try JSONSerialization.data(withJSONObject: legacy).write(to: url)
+    table = TableStore(file: url)
+    try check(table.closed)
+    table.reset()
+    let migrated = try await TableStore(file: url).archives().records
+    try check(migrated.count == 3 && migrated.last?.log == closed[0].log)
   }
 
   static func privacy(_ url: URL) async throws {
@@ -346,6 +421,20 @@ struct AppleTests {
     setup.players[1] = Player(id: 1, start: 3)
     table.start(setup)
     try check(table.game?.phase == .deal && table.game?.turn == nil)
+    try check(!table.history.contains { $0.hasPrefix("公共牌 · ") })
+    var digital = setup
+    digital.digital = true
+    let auto = TableStore(file: url.appendingPathExtension("digital"))
+    auto.start(digital)
+    try check(auto.game?.phase == .reveal && auto.game?.board.count == 5)
+    let board = auto.game!.boardLog
+    try check(auto.history.last == board)
+    try await act(auto, .show)
+    try await act(auto, .pay(auto.game!.winners))
+    auto.finish()
+    auto.reset()
+    let log = try await auto.archives().records.first?.log
+    try check(log?.filter { $0.hasPrefix("公共牌 · ") } == [board])
     try await act(table, .deal, .pay([[0]]))
     table.nextHand()
     try check(table.number == 1 && table.panel == .between)
@@ -389,6 +478,9 @@ struct AppleTests {
       try await shortBlind(work.appending(path: "short.json"))
       print("PASS  Physical play, undo, top-ups, pauses, departures and dealer rotation")
       try await privacy(work.appending(path: "digital.json"))
+      try await archive(work.appending(path: "archive.json"))
+      print(
+        "PASS  Table history, old saves, read-only panels, interrupted and failed archive writes")
       try storageFailure(work.appending(path: "broken.json"))
       print("PASS  Digital play, reveal boundaries, recovery and write failures")
     } catch {

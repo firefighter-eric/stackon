@@ -61,8 +61,8 @@ struct PlayingCard: View {
 
   var body: some View {
     let suit = value / 13
-    let glyph = ["♠", "♥", "♦", "♣"][suit]
-    let rank = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"][value % 13]
+    let glyph = suits[suit]
+    let rank = cardFaces[value % 13]
     let paper = RoundedRectangle(cornerRadius: width * 0.105, style: .continuous)
     VStack(spacing: 0) {
       Text(verbatim: rank).font(.custom("Georgia-Bold", fixedSize: width * 0.50))

@@ -414,17 +414,25 @@ export function Center({
   const label = end ? "已派彩" : "底池";
   const pot = (
     <span>
-      {label} <strong>{fmt(end ? kept : amount)}</strong>
+      <small>{label}</small> <strong>{fmt(end ? kept : amount)}</strong>
     </span>
+  );
+  const info = (
+    <>
+      第 {num} 手 <em aria-hidden="true">♦</em>
+      <span>{streets[v.street]}</span>
+      <em aria-hidden="true">♦</em> 盲注 {fmt(c.small)} / {fmt(c.big)}
+    </>
   );
   return (
     <main className={"center " + (v.board.length ? "with-board" : "")}>
-      <div className="round-info">
-        第 {num} 手　{streets[v.street]} <em>·</em> 盲注 {fmt(c.small)} /{" "}
-        {fmt(c.big)}
+      <div className="round-info reverse" aria-hidden="true">
+        {info}
       </div>
       <div className="middle">
-        <div className="reverse">{pot}</div>
+        <div className="reverse" aria-hidden="true">
+          {pot}
+        </div>
         <img
           className="pot"
           key={amount}
@@ -441,6 +449,7 @@ export function Center({
           ))}
         </div>
       )}
+      <div className="round-info">{info}</div>
       {v.phase === "deal" && (
         <div className="prompt">
           <span>
